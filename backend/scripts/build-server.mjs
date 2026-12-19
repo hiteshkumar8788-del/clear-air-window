@@ -1,20 +1,34 @@
 import { build } from 'esbuild';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const outdir = resolve('dist', 'server');
-mkdirSync(outdir, { recursive: true });
+export async function buildServer() {
+  const entryPoint = resolve('dev-server', 'index.ts');
+  const outdir = resolve('dist', 'server');
+  const outfile = resolve(outdir, 'index.mjs');
 
-await build({
-  entryPoints: [resolve('dev-server', 'index.ts')],
-  outfile: resolve(outdir, 'index.mjs'),
-  bundle: true,
-  packages: 'external',
-  platform: 'node',
-  target: 'node20',
-  format: 'esm',
-  sourcemap: true,
-  minify: true,
-});
+  if (!existsSync(entryPoint)) {
+    return outfile;
+  }
 
-console.log('Built dist/server/index.mjs');
+  mkdirSync(outdir, { recursive: true });
+  await build({
+    entryPoints: [entryPoint],
+    outfile,
+    bundle: true,
+    packages: 'external',
+    platform: 'node',
+    target: 'node20',
+    format: 'esm',
+    sourcemap: true,
+    minify: true,
+  });
+
+  console.log('Built dist/server/index.mjs');
+  return outfile;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
+  await buildServer();
+}

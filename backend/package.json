@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch dev-server/index.ts",
-    "start": "node dist/server/index.mjs",
+    "postinstall": "node scripts/build-server.mjs",
+    "start": "node scripts/start-server.mjs",
     "typecheck": "tsc --noEmit",
-    "build": "node scripts/build-lambdas.mjs",
+    "build": "node scripts/build-lambdas.mjs && node scripts/build-server.mjs",
     "build:server": "node scripts/build-server.mjs",
     "test": "tsx --test tests/*.test.ts"
   },
@@ -19,6 +20,7 @@
     "@aws-sdk/lib-dynamodb": "^3.700.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
+    "esbuild": "^0.24.2",
     "express": "^4.21.2",
     "nodemailer": "^10.6.7"
   },
@@ -28,7 +30,6 @@
     "@types/express": "^5.0.0",
     "@types/node": "^22.10.0",
     "@types/nodemailer": "^8.0.2",
-    "esbuild": "^0.24.2",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   }
