@@ -115,11 +115,7 @@ export function Navbar() {
 
   return (
     <header
-      className={`sticky top-0 z-30 border-b border-[var(--border-subtle)] shadow-sm ${
-        theme === 'festive'
-          ? 'bg-gradient-to-r from-[#fff1f2] via-white to-[#ecfdf5]'
-          : 'bg-[var(--bg-surface)]'
-      } ${trimClass}`}
+      className={`glass-header-bar sticky top-0 z-30 shadow-sm ${trimClass}`}
     >
       <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-6 sm:py-3 lg:px-8">
         {/* Left: Logo + App Name (+ compact city pill on phone) */}
@@ -186,7 +182,7 @@ export function Navbar() {
               `relative inline-flex h-9 w-9 items-center justify-center rounded-[10px] border transition sm:h-8 sm:w-8 ${
                 isActive
                   ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm hover:bg-[var(--bg-surface-soft)]'
               }`
             }
           >
@@ -213,10 +209,10 @@ export function Navbar() {
               aria-expanded={themeMenuOpen}
               aria-controls="mobile-theme-menu"
               aria-label={`Change theme (current: ${currentThemeOpt.label})`}
-              className={`inline-flex h-9 items-center gap-1 rounded-[10px] border px-2.5 text-xs font-semibold transition ${
+              className={`inline-flex h-9 items-center gap-1 rounded-[10px] border px-2.5 text-xs font-semibold shadow-sm transition ${
                 theme === 'festive'
                   ? 'border-[#dc2626] bg-[#fee2e2] text-[#991b1b]'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-soft)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-soft)]'
               }`}
             >
               {theme === 'light' && <Sun className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />}
@@ -324,7 +320,7 @@ export function Navbar() {
             }}
             aria-expanded={mobileOpen}
             aria-label="Toggle navigation menu"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-primary)] lg:hidden"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm lg:hidden"
           >
             {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
@@ -409,7 +405,7 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Mobile quick navigation"
-      className="mobile-bottom-nav-safe fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 pt-1.5 shadow-[0_-6px_20px_rgba(16,29,43,0.12)] lg:hidden"
+      className="glass-bottom-bar mobile-bottom-nav-safe fixed inset-x-0 bottom-0 z-40 px-2 pt-1.5 shadow-[0_-6px_22px_rgba(16,29,43,0.14)] lg:hidden"
     >
       <div className="mx-auto grid max-w-lg grid-cols-5 gap-1">
         {MOBILE_TAB_LINKS.map((item) => {
@@ -419,11 +415,14 @@ export function MobileBottomNav() {
               key={item.to}
               to={item.to}
               end={item.end}
+              style={({ isActive }) =>
+                isActive ? { backgroundColor: 'var(--glass-active-pill)' } : undefined
+              }
               className={({ isActive }) =>
-                `relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-medium transition ${
+                `relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-semibold transition ${
                   isActive
-                    ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)] after:absolute after:inset-x-3 after:top-0 after:border-t-[3px] after:border-[var(--accent)]'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-alt)] hover:text-[var(--text-primary)]'
+                    ? 'text-[var(--accent)] shadow-sm after:absolute after:inset-x-3 after:top-0 after:border-t-[3px] after:border-[var(--accent)]'
+                    : 'text-[var(--text-primary)] opacity-80 hover:opacity-100'
                 }`
               }
             >
