@@ -16,6 +16,7 @@ import {
 import { useAppContext } from '../../contexts/AppContext';
 import {
   MODEL_CONFIG,
+  findBestLocationAndWindow,
   rankLocations,
   recommendClearWindows,
   type LocationEvaluation,
@@ -106,7 +107,9 @@ export function LocationUncertaintyComparison() {
   const { selectedLocation, savedLocations, airQuality } = useAppContext();
 
   const [demoMode, setDemoMode] = useState(false);
-  const [safetyMode, setSafetyMode] = useState(true); // z = 1.28 vs z = 0
+  const [safetyZ, setSafetyZ] = useState<0 | 1.28 | 1.645>(MODEL_CONFIG.Z_SCORE as 1.28);
+  const [daylightOnly, setDaylightOnly] = useState(false);
+  const safetyMode = safetyZ > 0;
   const [loc2DistanceKm, setLoc2DistanceKm] = useState<number>(5);
   const [loc2StaleHours, setLoc2StaleHours] = useState<number>(2);
   const [loc2Query, setLoc2Query] = useState('');
@@ -210,24 +213,33 @@ export function LocationUncertaintyComparison() {
     loc2StaleHours,
   ]);
 
+  const effectiveLocations = useMemo(
+    () =>
+      bundle.locations.map((loc) => ({
+        ...loc,
+        hasNightLighting: !daylightOnly,
+      })),
+    [bundle.locations, daylightOnly]
+  );
+
   const rankedEvaluations = useMemo<LocationEvaluation[]>(() => {
-    return rankLocations(bundle.locations, bundle.stations, bundle.nowMs, {
-      zScore: safetyMode ? MODEL_CONFIG.Z_SCORE : 0,
+    return rankLocations(effectiveLocations, bundle.stations, bundle.nowMs, {
+      zScore: safetyZ,
       enforceHardGate: safetyMode,
       nowHourOverride: bundle.nowHourOverride,
     });
-  }, [bundle.locations, bundle.stations, bundle.nowMs, bundle.nowHourOverride, safetyMode]);
+  }, [effectiveLocations, bundle.stations, bundle.nowMs, bundle.nowHourOverride, safetyZ, safetyMode]);
 
   const conservativeMap = useMemo(() => {
     const map = new Map<string, LocationEvaluation>();
-    const list = rankLocations(bundle.locations, bundle.stations, bundle.nowMs, {
+    const list = rankLocations(effectiveLocations, bundle.stations, bundle.nowMs, {
       zScore: MODEL_CONFIG.Z_SCORE,
       enforceHardGate: true,
       nowHourOverride: bundle.nowHourOverride,
     });
     for (const item of list) map.set(item.target.id, item);
     return map;
-  }, [bundle.locations, bundle.stations, bundle.nowMs, bundle.nowHourOverride]);
+  }, [effectiveLocations, bundle.stations, bundle.nowMs, bundle.nowHourOverride]);
 
   const activeEvaluation =
     rankedEvaluations.find((ev) => ev.target.id === selectedTargetId) ?? rankedEvaluations[0];
@@ -236,7 +248,7 @@ export function LocationUncertaintyComparison() {
     if (!activeEvaluation) return [];
     const forecast = bundle.hourlyForecastAqiByTarget[activeEvaluation.target.id];
     return recommendClearWindows(activeEvaluation, bundle.nowMs, forecast, {
-      zScore: safetyMode ? MODEL_CONFIG.Z_SCORE : 0,
+      zScore: safetyZ,
       nowHourOverride: bundle.nowHourOverride,
     });
   }, [
@@ -244,20 +256,33 @@ export function LocationUncertaintyComparison() {
     bundle.hourlyForecastAqiByTarget,
     bundle.nowMs,
     bundle.nowHourOverride,
-    safetyMode,
+    safetyZ,
   ]);
 
-  const winner = rankedEvaluations[0];
-  const winnerSlots = useMemo(() => {
-    if (!winner) return [];
-    const forecast = bundle.hourlyForecastAqiByTarget[winner.target.id];
-    return recommendClearWindows(winner, bundle.nowMs, forecast, {
-      zScore: safetyMode ? MODEL_CONFIG.Z_SCORE : 0,
-      nowHourOverride: bundle.nowHourOverride,
-    });
-  }, [winner, bundle.hourlyForecastAqiByTarget, bundle.nowMs, bundle.nowHourOverride, safetyMode]);
+  const jointResult = useMemo(() => {
+    return findBestLocationAndWindow(
+      effectiveLocations,
+      bundle.stations,
+      bundle.nowMs,
+      bundle.hourlyForecastAqiByTarget,
+      {
+        zScore: safetyZ,
+        enforceHardGate: safetyMode,
+        nowHourOverride: bundle.nowHourOverride,
+      }
+    );
+  }, [
+    effectiveLocations,
+    bundle.stations,
+    bundle.nowMs,
+    bundle.hourlyForecastAqiByTarget,
+    safetyZ,
+    safetyMode,
+    bundle.nowHourOverride,
+  ]);
 
-  const bestWindowSlot = winnerSlots[0];
+  const winner = jointResult.optimal?.evaluation ?? rankedEvaluations[0];
+  const bestWindowSlot = jointResult.optimal?.bestSlot ?? null;
 
   const falseLowTrap = useMemo(() => {
     if (!winner) return null;
@@ -366,39 +391,41 @@ export function LocationUncertaintyComparison() {
             </button>
           </div>
 
-          {/* Safety Mode vs Best-Guess Mean Toggle */}
-          <button
-            type="button"
-            role="switch"
-            aria-checked={safetyMode}
-            onClick={() => setSafetyMode((v) => !v)}
-            className={`inline-flex min-h-[42px] items-center justify-between gap-2.5 rounded-[12px] border px-3.5 py-2 text-xs font-semibold transition ${
-              safetyMode
-                ? 'border-[var(--low-border)] bg-[var(--low-bg)] text-[var(--low-text)]'
-                : 'border-[var(--high-border)] bg-[var(--high-bg)] text-[var(--high-text)]'
-            }`}
+          {/* 3-State Risk Tolerance Selector (Mean z=0, Safety 90% z=1.28, Strict 95% z=1.645) */}
+          <div
+            role="group"
+            aria-label="Safety tolerance mode"
+            className="inline-flex rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] p-1 text-xs"
           >
-            <span className="inline-flex items-center gap-1.5">
-              {safetyMode ? (
-                <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-              ) : (
-                <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-              )}
-              <span>{safetyMode ? 'Safety Mode ON (z = 1.28)' : 'Best-Guess Mean (z = 0)'}</span>
-            </span>
-            <span
-              className={`inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${
-                safetyMode ? 'bg-[#16A34A]' : 'bg-[#64748B]'
-              }`}
-              aria-hidden="true"
-            >
-              <span
-                className={`h-4 w-4 rounded-full bg-white shadow transition-transform ${
-                  safetyMode ? 'translate-x-4' : 'translate-x-0'
-                }`}
-              />
-            </span>
-          </button>
+            {(
+              [
+                { z: 0, label: 'Mean (z=0)', Icon: ShieldAlert },
+                { z: 1.28, label: '90% Safety', Icon: ShieldCheck },
+                { z: 1.645, label: '95% Strict', Icon: ShieldCheck },
+              ] as const
+            ).map((opt) => {
+              const active = safetyZ === opt.z;
+              const Icon = opt.Icon;
+              return (
+                <button
+                  key={opt.z}
+                  type="button"
+                  onClick={() => setSafetyZ(opt.z)}
+                  aria-pressed={active}
+                  className={`inline-flex min-h-[38px] items-center gap-1 rounded-[9px] px-2.5 py-1.5 font-semibold transition ${
+                    active
+                      ? opt.z === 0
+                        ? 'bg-[#DC2626] text-white shadow-sm'
+                        : 'bg-[#16A34A] text-white shadow-sm'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -585,9 +612,11 @@ export function LocationUncertaintyComparison() {
                 {safetyMode
                   ? winner.tier === 'UNVERIFIED'
                     ? `Conditional Pick: ${winner.target.name} (Risk Ceiling: ${winner.riskScore} AQI — Unverified)`
-                    : `Recommended: ${winner.target.name} (Risk Ceiling: ${
-                        Number.isFinite(winner.riskScore) ? `${winner.riskScore} AQI` : 'N/A'
-                      })`
+                    : `Recommended: ${winner.target.name}${
+                        bestWindowSlot ? ` · ${bestWindowSlot.label}` : ''
+                      } (Location Ceiling: ${
+                        Number.isFinite(winner.riskScore) ? `${winner.riskScore}` : 'N/A'
+                      }${bestWindowSlot ? ` · JointRisk: ${bestWindowSlot.projectedRiskScore}` : ''} AQI)`
                   : `Safety Mode OFF (z = 0): ${winner.target.name} ranks #1 on Mean (${winner.estimatedAqi} AQI)`}
               </p>
               <p className="text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
@@ -883,13 +912,28 @@ export function LocationUncertaintyComparison() {
           </div>
 
           <div className="min-w-0 space-y-3 lg:col-span-6">
-            <div>
-              <h3 className="text-base font-bold text-[var(--text-primary)]">
-                Best 2-Hour Clear Air Windows
-              </h3>
-              <p className="text-xs text-[var(--text-muted)]">
-                Forecast windows scored with growing horizon uncertainty ({activeEvaluation.target.name.split('·')[0].trim()}).
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold text-[var(--text-primary)]">
+                  Best 2-Hour Clear Air Windows
+                </h3>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Forecast windows scored with growing horizon uncertainty ({activeEvaluation.target.name.split('·')[0].trim()}).
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={daylightOnly}
+                onClick={() => setDaylightOnly((v) => !v)}
+                className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                  daylightOnly
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-secondary)]'
+                }`}
+              >
+                {daylightOnly ? 'Daylight Only (06–18)' : 'Include Evening'}
+              </button>
             </div>
 
             <div className="space-y-2">
@@ -897,9 +941,11 @@ export function LocationUncertaintyComparison() {
                 <div
                   key={slot.startHour}
                   className={`flex flex-col gap-1.5 rounded-[14px] border p-3 text-xs sm:flex-row sm:items-center sm:justify-between ${
-                    i === 0
-                      ? 'border-[var(--low-border)] bg-[var(--low-bg)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
+                    !slot.playable
+                      ? 'border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] opacity-60'
+                      : i === 0
+                        ? 'border-[var(--low-border)] bg-[var(--low-bg)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
                   }`}
                 >
                   <div className="space-y-0.5">
@@ -907,9 +953,14 @@ export function LocationUncertaintyComparison() {
                       <span className="tabular-nums text-sm font-bold text-[var(--text-primary)]">
                         {slot.label}
                       </span>
-                      {i === 0 && (
+                      {i === 0 && slot.playable && (
                         <span className="rounded-full bg-[#16A34A] px-2 py-0.5 text-[10px] font-bold uppercase text-white">
                           Best Window
+                        </span>
+                      )}
+                      {!slot.playable && (
+                        <span className="rounded-full bg-[var(--high-bg)] px-2 py-0.5 text-[10px] font-bold text-[var(--high-text)]">
+                          After Sunset
                         </span>
                       )}
                     </div>

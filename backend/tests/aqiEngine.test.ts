@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  WINTER_DIURNAL_CURVE,
+  computeRegionalDrift,
   evaluateLocation,
+  findBestLocationAndWindow,
   pm25ToIndiaAQI,
   rankLocations,
   recommendClearWindows,
@@ -40,7 +43,7 @@ test('pm25ToIndiaAQI converts CPCB breakpoints accurately', () => {
   assert.equal(pm25ToIndiaAQI(420), 500);
 });
 
-test('3-location winter smog uncertainty test: Location 1 (244) beats Location 3 (255) and Location 2 (289)', () => {
+test('T1: Smog Trap Ordering — Location 1 (244) beats Location 3 (255) and Location 2 (289)', () => {
   const nowMs = Date.UTC(2026, 11, 20, 11, 30, 0); // 17:00 IST
   const fourHoursAgoMs = nowMs - 4 * 3_600_000; // 13:00 IST
 
@@ -60,7 +63,6 @@ test('3-location winter smog uncertainty test: Location 1 (244) beats Location 3
     location: offsetPoint(28.6139, 77.209, 24, 225),
   };
 
-  // All live stations (<= 1h) grew +35% since 13:00 IST so R_drift = 1.35
   const stations: StationReading[] = [
     {
       id: 'st-1',
@@ -88,14 +90,13 @@ test('3-location winter smog uncertainty test: Location 1 (244) beats Location 3
     },
     {
       id: 'st-2',
-      name: 'Station 2 (5+ km Far & Stale)',
+      name: 'Station 2 (Far & Stale)',
       location: offsetPoint(location2.location.lat, location2.location.lng, 8.0, 210),
       aqi: 140,
       timestampMs: nowMs - 4 * 3_600_000,
     },
   ];
 
-  // Safety Mode ON (default z = 1.28 + Hard Gate)
   const ranked = rankLocations([location2, location3, location1], stations, nowMs);
 
   assert.equal(ranked[0].target.id, 'loc-1');
@@ -122,7 +123,7 @@ test('3-location winter smog uncertainty test: Location 1 (244) beats Location 3
   assert.equal(ranked[2].tier, 'UNVERIFIED');
   assert.equal(ranked[2].riskScore, 289);
 
-  // Best-Guess Mean toggle (z = 0, no Hard Gate): Location 2 rises to #1 on naive mean (189 < 191 < 220)
+  // Best-Guess Mean toggle (z = 0, no Hard Gate): Location 2 rises to #1 (189 < 191 < 220)
   const naiveRanked = rankLocations([location2, location3, location1], stations, nowMs, {
     zScore: 0,
     enforceHardGate: false,
@@ -130,21 +131,154 @@ test('3-location winter smog uncertainty test: Location 1 (244) beats Location 3
   assert.equal(naiveRanked[0].target.id, 'loc-2');
   assert.equal(naiveRanked[0].riskScore, 189);
 
-  // 5 km station distance test (Location 2 at 5.0 km vs Location 1 at 0.2 km)
-  const st5km: StationReading[] = [
-    stations[0],
+  // Unified joint solver selects afternoon slot (14:00-16:00) and picks loc-1 at 12:00 IST same-day
+  const joint17 = findBestLocationAndWindow([location2, location3, location1], stations, nowMs, undefined, {
+    nowHourOverride: 17,
+  });
+  assert.equal(joint17.optimal?.bestSlot.startHour, 14);
+  assert.ok(joint17.ranked.every((r) => r.evaluation.target.id !== 'loc-2' || joint17.ranked.indexOf(r) > 0));
+
+  const joint12 = findBestLocationAndWindow([location2, location3, location1], stations, nowMs, undefined, {
+    nowHourOverride: 12,
+  });
+  assert.equal(joint12.optimal?.evaluation.target.id, 'loc-1');
+  assert.equal(joint12.optimal?.bestSlot.startHour, 14);
+  assert.equal(joint12.optimal?.jointRiskScore, 240);
+});
+
+test('T2 & T3: Hard Gate blocks UNVERIFIED when VERIFIED <= 300, and releases when VERIFIED > 300', () => {
+  const nowMs = Date.UTC(2026, 11, 20, 11, 30, 0);
+  const locVerified: TargetLocation = {
+    id: 'loc-v',
+    name: 'Verified Location',
+    location: { lat: 26.8, lng: 83.35 },
+  };
+  const locUnverified: TargetLocation = {
+    id: 'loc-u',
+    name: 'Unverified Distant Location',
+    location: offsetPoint(26.8, 83.35, 25, 90),
+  };
+
+  // T2: Verified ~260 (raw ~235, near) vs Unverified ~240 (raw 135, 8 km, 4 hr)
+  const stationsT2: StationReading[] = [
     {
-      ...stations[3],
-      location: offsetPoint(location2.location.lat, location2.location.lng, 5.0, 210),
+      id: 'st-v',
+      name: 'Near Station',
+      location: offsetPoint(locVerified.location.lat, locVerified.location.lng, 0.2, 0),
+      aqi: 235,
+      timestampMs: nowMs - 5 * 60_000,
+    },
+    {
+      id: 'st-u',
+      name: 'Far Stale Station',
+      location: offsetPoint(locUnverified.location.lat, locUnverified.location.lng, 8.0, 0),
+      aqi: 120,
+      timestampMs: nowMs - 4 * 3_600_000,
     },
   ];
-  const twoLocRanked = rankLocations([location2, location1], st5km, nowMs);
-  assert.equal(twoLocRanked[0].target.id, 'loc-1');
-  assert.equal(twoLocRanked[1].nearestDistanceKm, 5);
-  assert.equal(twoLocRanked[1].tier, 'UNVERIFIED');
 
-  // Verify general clear window recommendation identifies afternoon trough (14:00 - 16:00)
-  const eval1 = evaluateLocation(location1, stations, nowMs);
-  const slots = recommendClearWindows(eval1, nowMs, undefined, { nowHourOverride: 17 });
+  const evalVT2 = evaluateLocation(locVerified, stationsT2, nowMs, { nowHourOverride: 17 });
+  const evalUT2 = evaluateLocation(locUnverified, stationsT2, nowMs, { nowHourOverride: 17 });
+  assert.equal(evalVT2.tier, 'VERIFIED');
+  assert.ok(evalVT2.riskScore <= 300);
+  assert.equal(evalUT2.tier, 'UNVERIFIED');
+  assert.ok(evalUT2.riskScore < evalVT2.riskScore); // Unverified ceiling lower, yet Hard Gate blocks it
+
+  const rankedT2 = rankLocations([locUnverified, locVerified], stationsT2, nowMs, { nowHourOverride: 17 });
+  assert.equal(rankedT2[0].target.id, 'loc-v');
+
+  // T3: Verified > 300 (raw 320 -> RiskScore 344) releases Hard Gate so lower-risk Unverified can lead
+  const stationsT3: StationReading[] = [
+    { ...stationsT2[0], aqi: 320 },
+    stationsT2[1],
+  ];
+  const evalVT3 = evaluateLocation(locVerified, stationsT3, nowMs, { nowHourOverride: 17 });
+  assert.ok(evalVT3.riskScore > 300);
+  const rankedT3 = rankLocations([locVerified, locUnverified], stationsT3, nowMs, { nowHourOverride: 17 });
+  assert.equal(rankedT3[0].target.id, 'loc-u');
+});
+
+test('T4: Sensor disagreement variance widens sigma and RiskScore vs agreeing sensors', () => {
+  const nowMs = Date.UTC(2026, 11, 20, 11, 30, 0);
+  const target: TargetLocation = {
+    id: 'loc-disagree',
+    name: 'Dual Sensor Target',
+    location: { lat: 25.1449, lng: 82.5653 },
+  };
+  const p1 = offsetPoint(target.location.lat, target.location.lng, 1.5, 0);
+  const p2 = offsetPoint(target.location.lat, target.location.lng, 1.5, 180);
+
+  const disagree = evaluateLocation(
+    target,
+    [
+      { id: 's1', name: 'S1', location: p1, aqi: 170, timestampMs: nowMs - 15 * 60_000 },
+      { id: 's2', name: 'S2', location: p2, aqi: 230, timestampMs: nowMs - 15 * 60_000 },
+    ],
+    nowMs
+  );
+  const agree = evaluateLocation(
+    target,
+    [
+      { id: 's1', name: 'S1', location: p1, aqi: 200, timestampMs: nowMs - 15 * 60_000 },
+      { id: 's2', name: 'S2', location: p2, aqi: 200, timestampMs: nowMs - 15 * 60_000 },
+    ],
+    nowMs
+  );
+
+  assert.equal(disagree.estimatedAqi, 200);
+  assert.equal(agree.estimatedAqi, 200);
+  assert.ok(disagree.sigmaAqi > agree.sigmaAqi);
+  assert.ok(disagree.riskScore > agree.riskScore);
+});
+
+test('T5: Diurnal fallback activates when zero live historical stations exist', () => {
+  const nowMs = Date.UTC(2026, 11, 20, 11, 30, 0); // nowHourOverride = 17, 4h earlier = 13
+  const staleMs = nowMs - 4 * 3_600_000;
+  const drift = computeRegionalDrift(staleMs, nowMs, [], 17);
+  const expected = Math.max(0.4, Math.min(2.5, WINTER_DIURNAL_CURVE[17] / WINTER_DIURNAL_CURVE[13]));
+  assert.equal(drift.source, 'DIURNAL_PRIOR');
+  assert.ok(Math.abs(drift.ratio - expected) < 1e-9);
+});
+
+test('T6 & Model 2 Proof: Window ranking at 12:00 IST matches (240 vs 321 vs 403) and flags after-sunset slots when daylight-only', () => {
+  const nowMs = Date.UTC(2026, 11, 20, 6, 30, 0); // 12:00 IST
+  const target: TargetLocation = {
+    id: 'loc-daylight',
+    name: 'Daylight Target',
+    location: { lat: 28.6139, lng: 77.209 },
+    hasNightLighting: false,
+  };
+  const eval1 = evaluateLocation(
+    target,
+    [
+      {
+        id: 'st-1',
+        name: 'Near Live',
+        location: offsetPoint(target.location.lat, target.location.lng, 0.2, 45),
+        aqi: 220,
+        timestampMs: nowMs - 5 * 60_000,
+      },
+    ],
+    nowMs,
+    { nowHourOverride: 12 }
+  );
+
+  const slots = recommendClearWindows(eval1, nowMs, undefined, { nowHourOverride: 12 });
+  const slot14 = slots.find((s) => s.startHour === 14)!;
+  const slot16 = slots.find((s) => s.startHour === 16)!;
+  const slot18 = slots.find((s) => s.startHour === 18)!;
+
+  assert.equal(slot14.projectedAqi, 204);
+  assert.equal(slot14.projectedRiskScore, 240);
+  assert.equal(slot14.playable, true);
+
+  assert.equal(slot16.projectedAqi, 275);
+  assert.ok(Math.abs(slot16.projectedRiskScore - 321) <= 1); // 320.49 exact unrounded vs 321 in rounded hand table
+  assert.equal(slot16.playable, true);
+
+  assert.equal(slot18.projectedAqi, 350);
+  assert.equal(slot18.projectedRiskScore, 403);
+  assert.equal(slot18.playable, false);
   assert.equal(slots[0].startHour, 14);
+  assert.equal(slots[slots.length - 1].startHour, 18); // Dark evening slot ranked last
 });

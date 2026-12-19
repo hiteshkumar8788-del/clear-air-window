@@ -9,6 +9,8 @@ export interface TargetLocation {
   id: string;
   name: string;
   location: Coordinates;
+  /** Optional constraint: set false to restrict outdoor slots to daylight (06:00-18:00). */
+  hasNightLighting?: boolean;
 }
 
 export interface StationReading {
@@ -71,8 +73,22 @@ export interface ClearWindowSlot {
   label: string;
   projectedAqi: number;
   projectedRiskScore: number;
+  slotSigmaAqi: number;
   confidencePct: number;
+  playable: boolean;
   reason: string;
+}
+
+export interface JointLocationWindowRecommendation {
+  evaluation: LocationEvaluation;
+  bestSlot: ClearWindowSlot;
+  allSlots: ClearWindowSlot[];
+  jointRiskScore: number;
+}
+
+export interface BestLocationAndWindowResult {
+  optimal: JointLocationWindowRecommendation | null;
+  ranked: JointLocationWindowRecommendation[];
 }
 
 export interface EvaluationOptions {
@@ -388,27 +404,51 @@ export function rankLocations(
   options: EvaluationOptions = {}
 ): LocationEvaluation[] {
   const enforceHardGate = options.enforceHardGate ?? true;
-  const evaluations = targets.map((t) => evaluateLocation(t, allStations, nowMs, options));
+  const sorted = targets
+    .map((t) => evaluateLocation(t, allStations, nowMs, options))
+    .sort((a, b) => a.riskScore - b.riskScore);
 
-  return evaluations.sort((a, b) => {
-    if (enforceHardGate) {
-      const aUnverified = a.tier === 'UNVERIFIED';
-      const bUnverified = b.tier === 'UNVERIFIED';
+  if (!enforceHardGate) {
+    return sorted;
+  }
 
-      if (aUnverified !== bUnverified) {
-        const verified = aUnverified ? b : a;
-        if (verified.riskScore <= 300) {
-          return aUnverified ? 1 : -1;
-        }
-      }
+  // Deterministic Hard Gate: no UNVERIFIED location can outrank any VERIFIED location with RiskScore <= 300.
+  let lastEligibleVerifiedIdx = -1;
+  for (let i = 0; i < sorted.length; i++) {
+    if (sorted[i].tier === 'VERIFIED' && sorted[i].riskScore <= 300) {
+      lastEligibleVerifiedIdx = i;
     }
-    return a.riskScore - b.riskScore;
-  });
+  }
+  if (lastEligibleVerifiedIdx <= 0) {
+    return sorted;
+  }
+
+  const gatedBefore: LocationEvaluation[] = [];
+  const rest: LocationEvaluation[] = [];
+  for (let i = 0; i < sorted.length; i++) {
+    if (i < lastEligibleVerifiedIdx && sorted[i].tier === 'UNVERIFIED') {
+      gatedBefore.push(sorted[i]);
+    } else {
+      rest.push(sorted[i]);
+    }
+  }
+
+  if (gatedBefore.length === 0) return sorted;
+
+  const insertAfter = rest.findIndex(
+    (ev, idx) =>
+      ev.tier === 'VERIFIED' &&
+      ev.riskScore <= 300 &&
+      !rest.slice(idx + 1).some((later) => later.tier === 'VERIFIED' && later.riskScore <= 300)
+  );
+  const out = [...rest];
+  out.splice(insertAfter + 1, 0, ...gatedBefore);
+  return out;
 }
 
 /**
  * Scores 2-hour Clear Air Windows across the day for any location,
- * accounting for forecast trajectory + growing horizon uncertainty.
+ * accounting for forecast trajectory + growing horizon uncertainty + optional daylight constraint.
  */
 export function recommendClearWindows(
   evaluation: LocationEvaluation,
@@ -423,6 +463,7 @@ export function recommendClearWindows(
   const baseSigma = Number.isFinite(evaluation.sigmaAqi)
     ? evaluation.sigmaAqi
     : evaluation.uncertaintyMargin / MODEL_CONFIG.Z_SCORE;
+  const allowEvening = evaluation.target.hasNightLighting ?? true;
   const candidateStarts = [6, 8, 10, 12, 14, 16, 18];
 
   return candidateStarts
@@ -430,6 +471,7 @@ export function recommendClearWindows(
       const endHour = startHour + 2;
       const hoursAhead =
         startHour >= nowHour ? startHour - nowHour : startHour + 24 - nowHour;
+      const playable = (startHour >= 6 && endHour <= 18) || allowEvening;
 
       const projectHour = (h: number) => {
         if (hourlyForecastAqi && hourlyForecastAqi[h] && hourlyForecastAqi[nowHour]) {
@@ -453,7 +495,8 @@ export function recommendClearWindows(
       );
 
       let reason = 'Moderate winter boundary-layer dispersion.';
-      if (startHour === 14) reason = 'Peak winter afternoon mixing (lowest smog window).';
+      if (!playable) reason = 'After sunset (restricted to daylight hours 06:00–18:00).';
+      else if (startHour === 14) reason = 'Peak winter afternoon mixing (lowest smog window).';
       else if (startHour >= 18) reason = 'Post-sunset cooling traps surface pollution.';
       else if (startHour <= 8) reason = 'Morning temperature inversion keeps particles near ground level.';
 
@@ -463,9 +506,71 @@ export function recommendClearWindows(
         label: `${String(startHour).padStart(2, '0')}:00 – ${String(endHour).padStart(2, '0')}:00`,
         projectedAqi: Math.round(peakProjected),
         projectedRiskScore: Math.round(slotRisk),
+        slotSigmaAqi: Number(slotSigma.toFixed(1)),
         confidencePct: slotConfidence,
+        playable,
         reason,
       };
     })
-    .sort((a, b) => a.projectedRiskScore - b.projectedRiskScore);
+    .sort((a, b) => {
+      if (a.playable !== b.playable) return a.playable ? -1 : 1;
+      return a.projectedRiskScore - b.projectedRiskScore;
+    });
+}
+
+/**
+ * Unified Model 1 + Model 2 solver: evaluates all locations, enforces the Hard Reliability Gate,
+ * projects each location across candidate 2-hour windows, and picks the globally lowest JointRisk pair.
+ */
+export function findBestLocationAndWindow(
+  targets: TargetLocation[],
+  allStations: StationReading[],
+  nowMs: number = Date.now(),
+  hourlyForecastByTargetId?: Record<string, number[]> | number[],
+  options: EvaluationOptions = {}
+): BestLocationAndWindowResult {
+  const zScore = options.zScore ?? MODEL_CONFIG.Z_SCORE;
+  const enforceHardGate = options.enforceHardGate ?? true;
+  const locationRanks = rankLocations(targets, allStations, nowMs, {
+    ...options,
+    zScore,
+    enforceHardGate,
+  });
+
+  const hasEligibleVerified =
+    enforceHardGate &&
+    locationRanks.some((ev) => ev.tier === 'VERIFIED' && ev.riskScore <= 300);
+
+  const jointItems: JointLocationWindowRecommendation[] = [];
+  for (const ev of locationRanks) {
+    const forecastArr = Array.isArray(hourlyForecastByTargetId)
+      ? hourlyForecastByTargetId
+      : hourlyForecastByTargetId?.[ev.target.id];
+    const slots = recommendClearWindows(ev, nowMs, forecastArr, {
+      zScore,
+      nowHourOverride: options.nowHourOverride,
+    });
+    const bestSlot = slots.find((s) => s.playable) ?? slots[0];
+    if (!bestSlot) continue;
+    jointItems.push({
+      evaluation: ev,
+      bestSlot,
+      allSlots: slots,
+      jointRiskScore: bestSlot.projectedRiskScore,
+    });
+  }
+
+  jointItems.sort((a, b) => {
+    if (hasEligibleVerified) {
+      const aGated = a.evaluation.tier === 'UNVERIFIED';
+      const bGated = b.evaluation.tier === 'UNVERIFIED';
+      if (aGated !== bGated) return aGated ? 1 : -1;
+    }
+    return a.jointRiskScore - b.jointRiskScore;
+  });
+
+  return {
+    optimal: jointItems[0] ?? null,
+    ranked: jointItems,
+  };
 }
