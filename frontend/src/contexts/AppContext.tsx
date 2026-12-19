@@ -25,6 +25,7 @@ import type {
   UserProfile,
 } from '../types/api';
 import { deriveAccountUserId } from '../utils/accountId';
+import { findNearestFallbackLocation } from '../services/staticFallback';
 import type { AppTheme } from '../utils/aqiLabels';
 
 const PROFILE_STORAGE_KEY = 'clear_air_window_profile_v1';
@@ -134,6 +135,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
 function normalizeLocName(loc: LocationPoint): LocationPoint {
+  if (/^Location\s*\(/i.test(loc.name)) {
+    const nearest = findNearestFallbackLocation(loc.lat, loc.lon, 250);
+    if (nearest) {
+      return {
+        ...loc,
+        name: nearest.name,
+        admin1: nearest.admin1,
+        country: nearest.country,
+        timezone: nearest.timezone ?? loc.timezone,
+      };
+    }
+  }
   const cap = (s: string) =>
     s
       .normalize('NFKD')

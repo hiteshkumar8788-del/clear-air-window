@@ -1,5 +1,6 @@
 import { INDIA_STATES_AND_PLACES } from '../data/indiaLocations.js';
 import type { LocationPoint } from '../types/domain.js';
+import { fetchOptionalCpcbStations } from './cpcb.js';
 import { fetchWithTimeout } from './openMeteo.js';
 
 interface OpenMeteoGeoRaw {
@@ -71,6 +72,9 @@ const CITY_ALIASES: Record<string, string> = {
   cawnpore: 'Kanpur',
   gauhati: 'Guwahati',
   pondicherry: 'Puducherry',
+  bargatva: 'Bargadwa',
+  bargadwa: 'Bargadwa',
+  pragadva: 'Bargadwa',
 };
 
 export interface SearchLocationsOptions {
@@ -305,13 +309,56 @@ function dedupeLocations(list: LocationPoint[]): LocationPoint[] {
   return out;
 }
 
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const r = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * r * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+export function findNearestCatalogPlace(
+  lat: number,
+  lon: number,
+  maxDistanceKm = 250
+): { place: LocationPoint; distanceKm: number } | null {
+  let best: { place: LocationPoint; distanceKm: number } | null = null;
+  for (const stateEntry of INDIA_STATES_AND_PLACES) {
+    for (const place of stateEntry.places) {
+      const distanceKm = haversineKm(lat, lon, place.lat, place.lon);
+      if (distanceKm <= maxDistanceKm && (!best || distanceKm < best.distanceKm)) {
+        best = { place, distanceKm };
+      }
+    }
+  }
+  return best;
+}
+
 export async function reverseGeocode(lat: number, lon: number): Promise<LocationPoint> {
-  const fallback: LocationPoint = {
-    name: `Location (${lat.toFixed(2)}, ${lon.toFixed(2)})`,
-    country: 'India',
-    lat,
-    lon,
-  };
+  const nearest = findNearestCatalogPlace(lat, lon, 250);
+  if (nearest && nearest.distanceKm <= 5) {
+    return {
+      ...nearest.place,
+      lat,
+      lon,
+    };
+  }
+
+  const fallback: LocationPoint = nearest
+    ? {
+        ...nearest.place,
+        lat,
+        lon,
+      }
+    : {
+        name: `Location (${lat.toFixed(2)}, ${lon.toFixed(2)})`,
+        country: 'India',
+        lat,
+        lon,
+      };
 
   try {
     const url = new URL('https://nominatim.openstreetmap.org/reverse');
@@ -331,20 +378,44 @@ export async function reverseGeocode(lat: number, lon: number): Promise<Location
       addr?.suburb ||
       addr?.state_district ||
       addr?.state;
-    if (!locality) return fallback;
+    if (locality) {
+      const district = addr?.state_district || addr?.county;
+      return {
+        name: cleanPlaceName(locality),
+        admin1:
+          [district ? cleanPlaceName(district) : undefined, addr?.state ? cleanPlaceName(addr.state) : undefined]
+            .filter(Boolean)
+            .join(', ') || undefined,
+        country: addr?.country || 'India',
+        lat,
+        lon,
+      };
+    }
+  } catch {
+    // Fall through to nearest CPCB station or catalog monitoring location
+  }
 
-    const district = addr?.state_district || addr?.county;
+  const stations = await fetchOptionalCpcbStations().catch(() => []);
+  let nearestStation: { name: string; admin1?: string; distanceKm: number } | null = null;
+  for (const st of stations) {
+    const dist = haversineKm(lat, lon, st.latitude, st.longitude);
+    if (dist <= 35 && (!nearestStation || dist < nearestStation.distanceKm)) {
+      nearestStation = {
+        name: cleanPlaceName(st.city && st.city !== 'Unknown' ? st.city : st.station_name),
+        admin1: st.state ? cleanPlaceName(st.state) : undefined,
+        distanceKm: dist,
+      };
+    }
+  }
+  if (nearestStation) {
     return {
-      name: cleanPlaceName(locality),
-      admin1:
-        [district ? cleanPlaceName(district) : undefined, addr?.state ? cleanPlaceName(addr.state) : undefined]
-          .filter(Boolean)
-          .join(', ') || undefined,
-      country: addr?.country || 'India',
+      name: nearestStation.name,
+      admin1: nearestStation.admin1,
+      country: 'India',
       lat,
       lon,
     };
-  } catch {
-    return fallback;
   }
+
+  return fallback;
 }

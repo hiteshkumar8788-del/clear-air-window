@@ -29,6 +29,7 @@ import {
   fallbackIndiaHierarchy,
   fallbackListAlerts,
   fallbackRecommendations,
+  fallbackReverseLookupLocation,
   fallbackSaveAlert,
   fallbackSavePreferences,
   fallbackSearchCities,
@@ -184,10 +185,14 @@ export async function reverseLookupLocation(lat: number, lon: number): Promise<L
   const params = new URLSearchParams({ lat: String(lat), lon: String(lon) });
   try {
     const res = await requestApi<{ results: LocationPoint[] }>(`/api/locations/search?${params.toString()}`);
-    return res.data.results[0] ?? { name: `Location (${lat.toFixed(2)}, ${lon.toFixed(2)})`, lat, lon };
+    const first = res.data.results[0];
+    if (first && !/^Location\s*\(/i.test(first.name)) {
+      return first;
+    }
   } catch {
-    return { name: `Location (${lat.toFixed(2)}, ${lon.toFixed(2)})`, country: 'India', lat, lon };
+    // Fall through to browser + nearest-location lookup below
   }
+  return fallbackReverseLookupLocation(lat, lon);
 }
 
 export async function fetchCityComparisons(locations?: LocationPoint[]) {

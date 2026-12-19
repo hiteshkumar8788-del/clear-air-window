@@ -327,8 +327,125 @@ function cleanFallbackPlaceName(raw: string): string {
     .join(' ');
 }
 
+const FALLBACK_CITY_ALIASES: Record<string, string> = {
+  bargatva: 'Bargadwa',
+  bargadwa: 'Bargadwa',
+  pragadva: 'Bargadwa',
+};
+
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const r = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * r * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+export function findNearestFallbackLocation(
+  lat: number,
+  lon: number,
+  maxDistanceKm = 250
+): (LocationPoint & { distanceKm: number }) | null {
+  let best: (LocationPoint & { distanceKm: number }) | null = null;
+  for (const city of FALLBACK_CITIES) {
+    const distanceKm = haversineKm(lat, lon, city.lat, city.lon);
+    if (distanceKm <= maxDistanceKm && (!best || distanceKm < best.distanceKm)) {
+      best = { ...city, distanceKm };
+    }
+  }
+  return best;
+}
+
+export async function fallbackReverseLookupLocation(lat: number, lon: number): Promise<LocationPoint> {
+  const nearest = findNearestFallbackLocation(lat, lon, 250);
+  if (nearest && nearest.distanceKm <= 5) {
+    return {
+      name: nearest.name,
+      admin1: nearest.admin1,
+      country: nearest.country,
+      lat,
+      lon,
+      timezone: nearest.timezone,
+    };
+  }
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&format=jsonv2`,
+        { signal: controller.signal }
+      );
+      if (res.ok) {
+        const raw = (await res.json()) as {
+          address?: {
+            village?: string;
+            town?: string;
+            city?: string;
+            suburb?: string;
+            neighbourhood?: string;
+            county?: string;
+            state_district?: string;
+            state?: string;
+            country?: string;
+          };
+        };
+        const addr = raw.address;
+        const locality =
+          addr?.village ||
+          addr?.town ||
+          addr?.city ||
+          addr?.suburb ||
+          addr?.neighbourhood ||
+          addr?.state_district ||
+          addr?.state;
+        if (locality) {
+          const district = addr?.state_district || addr?.county;
+          return {
+            name: cleanFallbackPlaceName(locality),
+            admin1:
+              [district ? cleanFallbackPlaceName(district) : undefined, addr?.state ? cleanFallbackPlaceName(addr.state) : undefined]
+                .filter(Boolean)
+                .join(', ') || undefined,
+            country: addr?.country || 'India',
+            lat,
+            lon,
+          };
+        }
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    // Fall back to nearest curated monitoring location below
+  }
+
+  if (nearest) {
+    return {
+      name: nearest.name,
+      admin1: nearest.admin1,
+      country: nearest.country,
+      lat,
+      lon,
+      timezone: nearest.timezone,
+    };
+  }
+
+  return {
+    name: `Location (${lat.toFixed(2)}, ${lon.toFixed(2)})`,
+    country: 'India',
+    lat,
+    lon,
+  };
+}
+
 export async function fallbackSearchCities(query: string): Promise<LocationPoint[]> {
-  const cleanQ = query.split(',')[0].trim();
+  const rawCity = query.split(',')[0].trim();
+  const cleanQ = FALLBACK_CITY_ALIASES[rawCity.toLowerCase()] || rawCity;
   const local = FALLBACK_CITIES.filter((c) => c.name.toLowerCase().includes(cleanQ.toLowerCase()));
   try {
     const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cleanQ)}&count=15&language=en&format=json`);
@@ -672,32 +789,41 @@ export async function fallbackAskAssistant(
   let resolvedLocation: LocationPoint | undefined;
 
   const mentioned = extractFallbackMentionedCity(question, name, history);
-  if (mentioned && mentioned.toLowerCase() !== name.trim().toLowerCase()) {
-    try {
-      const geoRes = await fetch(
-        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(mentioned)}&count=3&language=en&format=json`
-      );
-      if (geoRes.ok) {
-        const geoJson = (await geoRes.json()) as {
-          results?: Array<{ name: string; country?: string; admin1?: string; latitude: number; longitude: number; timezone?: string }>;
-        };
-        const hit = geoJson.results?.[0];
-        if (hit) {
-          targetLat = hit.latitude;
-          targetLon = hit.longitude;
-          targetName = hit.name;
-          resolvedLocation = {
-            name: hit.name,
-            country: hit.country,
-            admin1: hit.admin1,
-            lat: hit.latitude,
-            lon: hit.longitude,
-            timezone: hit.timezone,
+  const resolvedMentioned = mentioned ? (FALLBACK_CITY_ALIASES[mentioned.toLowerCase()] || mentioned) : null;
+  if (resolvedMentioned && resolvedMentioned.toLowerCase() !== name.trim().toLowerCase()) {
+    const localCity = FALLBACK_CITIES.find((c) => c.name.toLowerCase() === resolvedMentioned.toLowerCase());
+    if (localCity) {
+      targetLat = localCity.lat;
+      targetLon = localCity.lon;
+      targetName = localCity.name;
+      resolvedLocation = localCity;
+    } else {
+      try {
+        const geoRes = await fetch(
+          `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(resolvedMentioned)}&count=3&language=en&format=json`
+        );
+        if (geoRes.ok) {
+          const geoJson = (await geoRes.json()) as {
+            results?: Array<{ name: string; country?: string; admin1?: string; latitude: number; longitude: number; timezone?: string }>;
           };
+          const hit = geoJson.results?.[0];
+          if (hit) {
+            targetLat = hit.latitude;
+            targetLon = hit.longitude;
+            targetName = hit.name;
+            resolvedLocation = {
+              name: hit.name,
+              country: hit.country,
+              admin1: hit.admin1,
+              lat: hit.latitude,
+              lon: hit.longitude,
+              timezone: hit.timezone,
+            };
+          }
         }
+      } catch {
+        // keep current location if geocoding fails offline
       }
-    } catch {
-      // keep current location if geocoding fails offline
     }
   }
 

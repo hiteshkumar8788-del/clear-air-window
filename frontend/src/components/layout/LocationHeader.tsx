@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { Bookmark, MapPin, Navigation, Search, X } from 'lucide-react';
 import { useAppContext } from '../../contexts/AppContext';
 import { reverseLookupLocation, searchCities } from '../../services/apiClient';
+import { findNearestFallbackLocation } from '../../services/staticFallback';
 import type { LocationPoint } from '../../types/api';
 import { formatTimestampReadable } from '../../utils/formatters';
 
@@ -92,12 +93,24 @@ export function LocationHeader() {
           setSelectedLocation(resolved);
           setGeoMessage(`Detected location: ${resolved.name}`);
         } catch {
-          setSelectedLocation({
-            name: `Location (${lat.toFixed(2)}, ${lon.toFixed(2)})`,
-            country: 'India',
-            lat,
-            lon,
-          });
+          const nearest = findNearestFallbackLocation(lat, lon, 250);
+          setSelectedLocation(
+            nearest
+              ? {
+                  name: nearest.name,
+                  admin1: nearest.admin1,
+                  country: nearest.country,
+                  lat,
+                  lon,
+                  timezone: nearest.timezone,
+                }
+              : {
+                  name: `Location (${lat.toFixed(2)}, ${lon.toFixed(2)})`,
+                  country: 'India',
+                  lat,
+                  lon,
+                }
+          );
         } finally {
           setGeoLoading(false);
         }

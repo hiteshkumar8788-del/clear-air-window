@@ -5,7 +5,12 @@ import { handler as healthHandler } from '../functions/get-health/index.js';
 import { handler as preferencesHandler } from '../functions/preferences/index.js';
 import { handler as alertsHandler } from '../functions/alerts/index.js';
 import { askPollutionAssistant } from '../shared/aws/bedrockAssistant.js';
-import { cleanPlaceName } from '../shared/clients/geocoding.js';
+import {
+  cleanPlaceName,
+  findNearestCatalogPlace,
+  reverseGeocode,
+  searchLocations,
+} from '../shared/clients/geocoding.js';
 import { getCacheStore } from '../shared/cache/cacheStore.js';
 import { evaluateAlertRules } from '../shared/services/airQualityService.js';
 import { extractMentionedLocation } from '../shared/utils/locationParser.js';
@@ -484,4 +489,19 @@ test('grounded pollution assistant answers strictly from live context', async ()
   });
   assert.equal(elderHindiResponse.language, 'hi');
   assert.match(elderHindiResponse.answer, /बुजुर्ग/);
+});
+
+test('reverseGeocode and alias search resolve (26.80, 83.35) and bargatva cleanly to Bargadwa', async () => {
+  const nearest = findNearestCatalogPlace(26.8, 83.35, 250);
+  assert.ok(nearest);
+  assert.equal(nearest.place.name, 'Bargadwa');
+  assert.ok(nearest.distanceKm < 1);
+
+  const reversed = await reverseGeocode(26.8, 83.35);
+  assert.equal(reversed.name, 'Bargadwa');
+  assert.equal(reversed.lat, 26.8);
+  assert.equal(reversed.lon, 83.35);
+
+  const matches = await searchLocations('bargatva');
+  assert.ok(matches.some((loc) => loc.name === 'Bargadwa'));
 });

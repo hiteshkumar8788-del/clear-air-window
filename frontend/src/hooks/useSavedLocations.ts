@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fetchPreferences, savePreferences } from '../services/apiClient';
+import { findNearestFallbackLocation } from '../services/staticFallback';
 import type { LocationPoint, SavedLocation } from '../types/api';
 
 const STORAGE_KEY = 'clear_air_window_saved_locations_v1';
@@ -22,6 +23,18 @@ function capitalizePlace(name: string): string {
 }
 
 function normalizeSavedLocation(loc: SavedLocation): SavedLocation {
+  if (/^Location\s*\(/i.test(loc.name)) {
+    const nearest = findNearestFallbackLocation(loc.lat, loc.lon, 250);
+    if (nearest) {
+      return {
+        ...loc,
+        name: nearest.name,
+        admin1: nearest.admin1,
+        country: nearest.country,
+        timezone: nearest.timezone ?? loc.timezone,
+      };
+    }
+  }
   return {
     ...loc,
     name: capitalizePlace(loc.name),
