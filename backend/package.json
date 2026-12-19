@@ -5,8 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch dev-server/index.ts",
+    "start": "node dist/server/index.mjs",
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build-lambdas.mjs",
+    "build:server": "node scripts/build-server.mjs",
     "test": "tsx --test tests/*.test.ts"
   },
   "dependencies": {

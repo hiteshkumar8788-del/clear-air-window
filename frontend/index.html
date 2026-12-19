@@ -1,12 +1,34 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#101D2B" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#DCE6E3" />
+    <script>
+      try {
+        var savedTheme = localStorage.getItem('clear_air_window_theme');
+        var resolvedTheme =
+          savedTheme === 'dark' || savedTheme === 'festive' || savedTheme === 'light'
+            ? savedTheme
+            : savedTheme === 'winter' || savedTheme === 'christmas'
+              ? 'festive'
+              : 'light';
+        document.documentElement.setAttribute('data-theme', resolvedTheme);
+        var csMeta = document.querySelector('meta[name="color-scheme"]');
+        if (csMeta) csMeta.setAttribute('content', resolvedTheme === 'dark' ? 'dark' : 'light');
+        var tcMeta = document.querySelector('meta[name="theme-color"]');
+        if (tcMeta) {
+          tcMeta.setAttribute(
+            'content',
+            resolvedTheme === 'dark' ? '#101D2B' : resolvedTheme === 'festive' ? '#881313' : '#DCE6E3'
+          );
+        }
+      } catch (e) {}
+    </script>
     <link rel="icon" type="image/svg+xml" href="/src/assets/aqi-logo.svg" />
     <title>Clear Air Window — Intelligent Outdoor Activity Planner</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />

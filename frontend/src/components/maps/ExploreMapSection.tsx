@@ -236,7 +236,7 @@ export function ExploreMapSection({
 
       {/* Touch-friendly quick nearby pin pills for phones */}
       {nearby.length > 0 && (
-        <div className="no-scrollbar flex flex-nowrap gap-2 overflow-x-auto pb-1 lg:hidden">
+        <div className="no-scrollbar flex w-full max-w-full flex-nowrap gap-2 overflow-x-auto pb-1 lg:hidden">
           {nearby.map((city) => {
             const isSelectedPin = selectedStation?.name === city.name;
             const aqiVal = city.current.us_aqi !== null ? Math.round(city.current.us_aqi) : 'N/A';
@@ -278,8 +278,8 @@ export function ExploreMapSection({
         </div>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-12 lg:gap-6">
-        <div className="overflow-hidden rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 shadow-[var(--card-shadow)] sm:p-3 lg:col-span-8">
+      <div className="grid min-w-0 gap-5 lg:grid-cols-12 lg:gap-6">
+        <div className="min-w-0 overflow-hidden rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 shadow-[var(--card-shadow)] sm:p-3 lg:col-span-8">
           <div
             ref={mapContainerRef}
             className="h-64 w-full rounded-[14px] sm:h-[400px]"
@@ -287,7 +287,7 @@ export function ExploreMapSection({
           />
         </div>
 
-        <aside className="flex flex-col justify-between rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-[var(--card-shadow)] sm:p-6 lg:col-span-4">
+        <aside className="flex min-w-0 flex-col justify-between rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-[var(--card-shadow)] sm:p-6 lg:col-span-4">
           {loading && !selectedStation ? (
             <LoadingSkeleton />
           ) : selectedStation ? (

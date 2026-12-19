@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: clear-air-window-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install --include=dev && npm run build:server
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: CACHE_MODE
+        value: memory
+      - key: CACHE_TTL_SECONDS
+        value: 1800
+      - key: UPSTREAM_TIMEOUT_MS
+        value: 8000
+      - key: AWS_REGION
+        value: ap-south-1
+      - key: CLOUDWATCH_NAMESPACE
+        value: ClearAirWindow
+      - key: BEDROCK_MODEL_ID
+        value: amazon.nova-lite-v1:0
+      - key: CPCB_API_KEY
+        sync: false
+      - key: FRONTEND_URL
+        sync: false

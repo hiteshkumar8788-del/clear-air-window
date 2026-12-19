@@ -80,7 +80,7 @@ export function BestWindowSection({
         </div>
 
         <div
-          className="grid w-full grid-cols-3 rounded-[12px] bg-[var(--bg-surface)]/85 p-1 shadow-sm sm:inline-flex sm:w-auto sm:self-start"
+          className="grid w-full grid-cols-3 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 shadow-sm sm:inline-flex sm:w-auto sm:self-start"
           role="group"
           aria-label="Select activity duration"
         >
@@ -109,9 +109,9 @@ export function BestWindowSection({
           />
         </div>
       ) : (
-        <div className="mt-8 grid items-stretch gap-8 lg:grid-cols-12">
+        <div className="mt-8 grid min-w-0 items-stretch gap-8 lg:grid-cols-12">
           {/* Left: Top #1 Highlight + #2/#3 Alternatives */}
-          <div className="flex flex-col justify-between space-y-5 lg:col-span-6">
+          <div className="flex min-w-0 flex-col justify-between space-y-5 lg:col-span-6">
             {primary && (
               <div className="rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-[var(--card-shadow)] sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -186,7 +186,7 @@ export function BestWindowSection({
           </div>
 
           {/* Right: Hourly Forecast Visualization Highlighting Recommended Window */}
-          <div className="flex flex-col justify-between rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-[var(--card-shadow)] sm:p-6 lg:col-span-6">
+          <div className="flex min-w-0 flex-col justify-between rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-[var(--card-shadow)] sm:p-6 lg:col-span-6">
             <div>
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-[var(--text-primary)]">

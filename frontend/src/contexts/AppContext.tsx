@@ -102,12 +102,36 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    const scheme = theme === 'dark' ? 'dark' : 'light';
+    const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
+    if (colorSchemeMeta) {
+      colorSchemeMeta.setAttribute('content', scheme);
+    }
+    const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeColorMeta) {
+      themeColorMeta.setAttribute(
+        'content',
+        theme === 'dark' ? '#101D2B' : theme === 'festive' ? '#881313' : '#DCE6E3'
+      );
+    }
     try {
       localStorage.setItem('clear_air_window_theme', theme);
     } catch {
       // ignore storage errors
     }
   }, [theme]);
+
+  useEffect(() => {
+    function handleStorageSync(e: StorageEvent) {
+      if (e.key !== 'clear_air_window_theme') return;
+      const val = e.newValue;
+      if (val === 'light' || val === 'dark' || val === 'festive') {
+        setTheme(val);
+      }
+    }
+    window.addEventListener('storage', handleStorageSync);
+    return () => window.removeEventListener('storage', handleStorageSync);
+  }, []);
 
 function normalizeLocName(loc: LocationPoint): LocationPoint {
   const cap = (s: string) =>

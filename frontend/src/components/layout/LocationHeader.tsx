@@ -129,8 +129,8 @@ export function LocationHeader() {
       aria-label="Selected location"
       className="space-y-4 py-1"
     >
-      <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-        <div>
+      <div className="flex min-w-0 flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0">
           <div className="flex items-center gap-2 text-xs font-medium text-[var(--accent)]">
             <MapPin className="h-4 w-4" aria-hidden="true" />
             <span>Selected Location</span>
@@ -148,7 +148,7 @@ export function LocationHeader() {
           </p>
         </div>
 
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center lg:w-[480px]">
+        <div className="flex min-w-0 w-full flex-col gap-2.5 sm:flex-row sm:items-center lg:w-[480px] lg:shrink-0">
           <form onSubmit={(e) => void handleSearchSubmit(e)} className="relative flex-1">
             <label htmlFor={searchId} className="sr-only">
               Search any city, town, or area
@@ -234,7 +234,7 @@ export function LocationHeader() {
       </div>
 
       {/* Quick Saved Locations Row */}
-      <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+      <div className="no-scrollbar flex w-full max-w-full flex-nowrap items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
         <span className="shrink-0 text-xs text-[var(--text-muted)]">Quick switch:</span>
         {savedLocations.map((loc) => {
           const isSelected =

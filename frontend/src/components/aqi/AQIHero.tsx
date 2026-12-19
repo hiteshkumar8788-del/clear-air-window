@@ -43,8 +43,8 @@ export function AQIHero({ data, meta }: AQIHeroProps) {
           />
         </div>
       )}
-      <div className="relative grid items-center gap-6 lg:grid-cols-12 lg:gap-8">
-        <div className="space-y-3.5 lg:col-span-6 lg:space-y-4">
+      <div className="relative grid min-w-0 items-center gap-6 lg:grid-cols-12 lg:gap-8">
+        <div className="min-w-0 space-y-3.5 lg:col-span-6 lg:space-y-4">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="font-semibold uppercase tracking-widest text-[#A8E6CF]">
               Current Air Quality
@@ -99,7 +99,7 @@ export function AQIHero({ data, meta }: AQIHeroProps) {
           </div>
         </div>
 
-        <div className="flex flex-row flex-wrap items-center justify-around gap-3 pt-1 sm:justify-center sm:gap-6 lg:col-span-6 lg:justify-end">
+        <div className="flex min-w-0 flex-row flex-wrap items-center justify-around gap-3 pt-1 sm:justify-center sm:gap-6 lg:col-span-6 lg:justify-end">
           <AqiCharacter
             level={current.us_aqi_category.level}
             aqi={current.us_aqi}

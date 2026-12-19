@@ -53,7 +53,7 @@ app.get('/', (_req, res) => {
   res.json({
     success: true,
     service: 'Clear Air Window Local Backend Dev Server',
-    frontend_url: 'http://localhost:5173',
+    frontend_url: process.env.FRONTEND_URL || 'http://localhost:5173',
     cache_mode: getCacheStore().mode,
     endpoints: [
       'GET /api/health',
@@ -86,8 +86,8 @@ app.post('/api/alerts/evaluate', adaptLambda(alertsHandler));
 app.delete('/api/alerts', adaptLambda(alertsHandler));
 app.post('/api/assistant', adaptLambda(assistantHandler));
 
-app.listen(port, () => {
-  console.log(`Clear Air Window local dev server listening on http://localhost:${port}`);
+app.listen(port, '0.0.0.0', () => {
+  console.log(`Clear Air Window server listening on http://0.0.0.0:${port}`);
   console.log(`Cache mode: ${getCacheStore().mode}`);
 });
 

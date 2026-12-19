@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   Bell,
   CalendarClock,
+  Check,
+  ChevronDown,
   Clock,
   Home,
   Map as MapIcon,
@@ -18,6 +20,7 @@ import {
 } from 'lucide-react';
 import aqiLogoUrl from '../../assets/aqi-logo.svg';
 import { useAppContext } from '../../contexts/AppContext';
+import type { AppTheme } from '../../utils/aqiLabels';
 import { ThemeToggle } from './ThemeToggle';
 
 const NAV_LINKS = [
@@ -31,6 +34,36 @@ const NAV_LINKS = [
 
 const MOBILE_TAB_LINKS = NAV_LINKS.filter((l) => l.to !== '/history');
 
+const MOBILE_THEME_OPTIONS: Array<{
+  id: AppTheme;
+  shortLabel: string;
+  label: string;
+  subtitle: string;
+  swatch: string;
+}> = [
+  {
+    id: 'light',
+    shortLabel: 'Light',
+    label: 'Light Theme',
+    subtitle: 'Bold daylight contrast',
+    swatch: '#0c6b63',
+  },
+  {
+    id: 'dark',
+    shortLabel: 'Dark',
+    label: 'Dark Theme',
+    subtitle: 'Low-glare midnight slate',
+    swatch: '#101d2b',
+  },
+  {
+    id: 'festive',
+    shortLabel: 'Winter',
+    label: 'Winter & Christmas',
+    subtitle: 'Snow crystals & holiday glow',
+    swatch: '#c81e1e',
+  },
+];
+
 export function Navbar() {
   const {
     theme,
@@ -43,22 +76,54 @@ export function Navbar() {
     visibleAlertEvaluations,
   } = useAppContext();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const themeMenuRef = useRef<HTMLDivElement>(null);
+  const themeTriggerRef = useRef<HTMLButtonElement>(null);
   const triggeredCount = visibleAlertEvaluations.filter((e) => e.triggered).length;
 
   const trimClass = theme === 'festive' ? 'festive-header-trim' : '';
-  const nextTheme = theme === 'light' ? 'dark' : theme === 'dark' ? 'festive' : 'light';
+  const currentThemeOpt =
+    MOBILE_THEME_OPTIONS.find((opt) => opt.id === theme) ?? MOBILE_THEME_OPTIONS[0];
+
+  useEffect(() => {
+    if (!themeMenuOpen) return;
+
+    function handlePointerDown(event: PointerEvent) {
+      if (
+        themeMenuRef.current &&
+        event.target instanceof Node &&
+        !themeMenuRef.current.contains(event.target)
+      ) {
+        setThemeMenuOpen(false);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setThemeMenuOpen(false);
+        themeTriggerRef.current?.focus();
+      }
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [themeMenuOpen]);
 
   return (
     <header
-      className={`sticky top-0 z-30 border-b border-[var(--border-subtle)] shadow-sm backdrop-blur-md ${
+      className={`sticky top-0 z-30 border-b border-[var(--border-subtle)] shadow-sm ${
         theme === 'festive'
-          ? 'bg-gradient-to-r from-[#fff1f2]/95 via-white/95 to-[#ecfdf5]/95'
-          : 'bg-[var(--bg-surface)]/95'
+          ? 'bg-gradient-to-r from-[#fff1f2] via-white to-[#ecfdf5]'
+          : 'bg-[var(--bg-surface)]'
       } ${trimClass}`}
     >
-      <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-2 px-3.5 py-2.5 sm:gap-4 sm:px-6 sm:py-3 lg:px-8">
+      <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-6 sm:py-3 lg:px-8">
         {/* Left: Logo + App Name (+ compact city pill on phone) */}
-        <div className="min-w-0 flex items-center gap-2.5">
+        <div className="min-w-0 flex items-center gap-2 sm:gap-2.5">
           <NavLink
             to="/"
             className="flex min-w-0 items-center gap-2 text-[var(--text-primary)] sm:gap-2.5"
@@ -69,7 +134,7 @@ export function Navbar() {
               aria-hidden="true"
               width={36}
               height={36}
-              className="h-9 w-9 shrink-0 rounded-[10px] shadow-sm"
+              className="h-8 w-8 shrink-0 rounded-[10px] shadow-sm sm:h-9 sm:w-9"
             />
             <span className="min-w-0">
               <span className="block truncate text-sm font-bold tracking-tight sm:text-base">
@@ -104,7 +169,7 @@ export function Navbar() {
         </nav>
 
         {/* Right: Controls */}
-        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <span className="hidden text-xs font-medium text-[var(--text-muted)] md:inline">
             {selectedLocation.name}
           </span>
@@ -112,23 +177,6 @@ export function Navbar() {
           <div className="hidden sm:block">
             <ThemeToggle theme={theme} onChange={setTheme} />
           </div>
-
-          <button
-            type="button"
-            onClick={() => setTheme(nextTheme)}
-            aria-label={`Switch theme (current: ${theme === 'festive' ? 'Winter & Christmas' : theme})`}
-            title="Switch Light / Dark / Winter & Christmas theme"
-            className={`inline-flex h-9 items-center gap-1 rounded-[10px] border px-2 text-[11px] font-semibold transition sm:hidden ${
-              theme === 'festive'
-                ? 'border-[#dc2626] bg-[#fee2e2] text-[#991b1b]'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-primary)]'
-            }`}
-          >
-            {theme === 'light' && <Sun className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />}
-            {theme === 'dark' && <Moon className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />}
-            {theme === 'festive' && <Snowflake className="h-3.5 w-3.5 text-[#c81e1e]" aria-hidden="true" />}
-            <span className="max-[359px]:hidden">{theme === 'festive' ? 'Xmas' : theme === 'dark' ? 'Dark' : 'Light'}</span>
-          </button>
 
           <NavLink
             to="/settings"
@@ -152,6 +200,88 @@ export function Navbar() {
               </span>
             )}
           </NavLink>
+
+          {/* Phone (<640px): Dedicated Theme Change button placed right where Refresh used to sit */}
+          <div ref={themeMenuRef} className="relative sm:hidden">
+            <button
+              ref={themeTriggerRef}
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                setThemeMenuOpen((open) => !open);
+              }}
+              aria-expanded={themeMenuOpen}
+              aria-controls="mobile-theme-menu"
+              aria-label={`Change theme (current: ${currentThemeOpt.label})`}
+              className={`inline-flex h-9 items-center gap-1 rounded-[10px] border px-2.5 text-xs font-semibold transition ${
+                theme === 'festive'
+                  ? 'border-[#dc2626] bg-[#fee2e2] text-[#991b1b]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-soft)]'
+              }`}
+            >
+              {theme === 'light' && <Sun className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />}
+              {theme === 'dark' && <Moon className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />}
+              {theme === 'festive' && <Snowflake className="h-4 w-4 shrink-0 text-[#c81e1e]" aria-hidden="true" />}
+              <span>{currentThemeOpt.shortLabel}</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 shrink-0 opacity-75 transition-transform ${
+                  themeMenuOpen ? 'rotate-180' : ''
+                }`}
+                aria-hidden="true"
+              />
+            </button>
+
+            {themeMenuOpen && (
+              <div
+                id="mobile-theme-menu"
+                role="group"
+                aria-label="Select theme mode"
+                className="absolute right-0 top-[calc(100%+8px)] z-50 w-64 space-y-1 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 shadow-xl"
+              >
+                <p className="px-2.5 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Theme Mode
+                </p>
+                {MOBILE_THEME_OPTIONS.map((opt) => {
+                  const active = theme === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setTheme(opt.id);
+                        setThemeMenuOpen(false);
+                      }}
+                      aria-pressed={active}
+                      className={`flex min-h-[44px] w-full items-center justify-between gap-2.5 rounded-[12px] px-2.5 py-2 text-left transition ${
+                        active
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                          : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-alt)]'
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] text-white"
+                          style={{ backgroundColor: opt.swatch }}
+                          aria-hidden="true"
+                        >
+                          {opt.id === 'light' && <Sun className="h-4 w-4" />}
+                          {opt.id === 'dark' && <Moon className="h-4 w-4" />}
+                          {opt.id === 'festive' && <Snowflake className="h-4 w-4" />}
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block truncate text-xs font-bold">{opt.label}</span>
+                          <span className="block truncate text-[11px] text-[var(--text-muted)]">
+                            {opt.subtitle}
+                          </span>
+                        </span>
+                      </span>
+                      {active && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
           <button
             type="button"
@@ -177,18 +307,21 @@ export function Navbar() {
             onClick={() => void refresh()}
             disabled={loading}
             aria-label="Refresh air quality data"
-            className="inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-soft)] disabled:opacity-50 sm:h-8 sm:w-auto sm:px-2.5"
+            className="hidden h-8 items-center justify-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] px-2.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-soft)] disabled:opacity-50 md:inline-flex"
           >
             <RefreshCw
-              className={`h-4 w-4 sm:h-3.5 sm:w-3.5 ${loading ? 'animate-spin' : ''}`}
+              className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`}
               aria-hidden="true"
             />
-            <span className="hidden md:inline">Refresh</span>
+            <span>Refresh</span>
           </button>
 
           <button
             type="button"
-            onClick={() => setMobileOpen((v) => !v)}
+            onClick={() => {
+              setThemeMenuOpen(false);
+              setMobileOpen((v) => !v);
+            }}
             aria-expanded={mobileOpen}
             aria-label="Toggle navigation menu"
             className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] text-[var(--text-primary)] lg:hidden"
@@ -234,19 +367,36 @@ export function Navbar() {
             </NavLink>
           </nav>
 
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3 sm:hidden">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--border-subtle)] pt-3 md:hidden">
             <button
               type="button"
               onClick={() => {
                 setMobileOpen(false);
                 setLoginModalOpen(true);
               }}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] px-3 text-xs font-semibold text-[var(--text-primary)]"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] px-3 text-xs font-semibold text-[var(--text-primary)] sm:hidden"
             >
               <User className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
               <span>{userProfile ? `${userProfile.first_name}'s Account` : 'Sign In'}</span>
             </button>
-            <ThemeToggle theme={theme} onChange={setTheme} showLabelsAlways />
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                void refresh();
+              }}
+              disabled={loading}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] px-3 text-xs font-semibold text-[var(--text-primary)] disabled:opacity-50 md:hidden"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 text-[var(--accent)] ${loading ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span>Refresh Air Quality</span>
+            </button>
+            <div className="sm:hidden">
+              <ThemeToggle theme={theme} onChange={setTheme} showLabelsAlways />
+            </div>
           </div>
         </div>
       )}
@@ -259,7 +409,7 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Mobile quick navigation"
-      className="mobile-bottom-nav-safe fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-2 pt-1.5 shadow-[0_-6px_20px_rgba(16,29,43,0.08)] backdrop-blur-md lg:hidden"
+      className="mobile-bottom-nav-safe fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 pt-1.5 shadow-[0_-6px_20px_rgba(16,29,43,0.12)] lg:hidden"
     >
       <div className="mx-auto grid max-w-lg grid-cols-5 gap-1">
         {MOBILE_TAB_LINKS.map((item) => {

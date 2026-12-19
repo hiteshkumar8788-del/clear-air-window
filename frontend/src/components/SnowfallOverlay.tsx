@@ -100,12 +100,12 @@ export function SnowfallOverlay() {
       aria-hidden="true"
       className="snowfall-layer pointer-events-none fixed inset-0 z-0 overflow-hidden"
     >
-      {/* Subtle top festive glow strictly behind page content */}
+      {/* Fixed festive radial frost & crimson/pine backdrop behind cards (works smoothly on mobile) */}
       <div
-        className="absolute inset-x-0 top-0 h-40 opacity-65"
+        className="absolute inset-0 opacity-85"
         style={{
-          background:
-            'radial-gradient(ellipse 65% 55% at 15% 0%, rgba(220, 38, 38, 0.12), transparent 70%), radial-gradient(ellipse 65% 55% at 85% 0%, rgba(22, 163, 74, 0.12), transparent 70%)',
+          backgroundImage:
+            'radial-gradient(circle at 8% 12%, rgba(220, 38, 38, 0.2), transparent 38%), radial-gradient(circle at 92% 10%, rgba(22, 163, 74, 0.2), transparent 40%), radial-gradient(circle at 12% 85%, rgba(56, 189, 248, 0.22), transparent 44%), radial-gradient(circle at 88% 82%, rgba(220, 38, 38, 0.16), transparent 42%)',
         }}
       />
 

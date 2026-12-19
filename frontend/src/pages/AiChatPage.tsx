@@ -364,7 +364,7 @@ export function AiChatPage() {
               )}
               {msg.resolvedLocation &&
                 msg.resolvedLocation.name.toLowerCase() !== location.name.toLowerCase() && (
-                  <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)]/70 pt-2">
+                  <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-2">
                     <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)]">
                       <MapPin className="h-3 w-3 text-[var(--accent)]" aria-hidden="true" />
                       Live data for {msg.resolvedLocation.name}

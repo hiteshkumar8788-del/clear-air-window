@@ -53,8 +53,8 @@ export function Footer() {
     >
       <div className="mx-auto max-w-[1280px] px-4 py-10 sm:px-6 lg:px-8">
         {/* Heading + Accessible Single-Row Pollutant Tabs */}
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div className="space-y-1.5">
+        <div className="flex min-w-0 flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+          <div className="min-w-0 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2.5">
               <h2 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
                 AQI Scale &amp; Health Guide
@@ -82,7 +82,7 @@ export function Footer() {
           <div
             role="tablist"
             aria-label="Select pollutant or index scale"
-            className="no-scrollbar flex snap-x snap-proximity items-center gap-1.5 overflow-x-auto rounded-2xl bg-black/25 p-1.5 ring-1 ring-white/10"
+            className="no-scrollbar flex w-full max-w-full min-w-0 snap-x snap-proximity items-center gap-1.5 overflow-x-auto rounded-2xl bg-black/25 p-1.5 ring-1 ring-white/10 lg:w-auto"
           >
             {AQI_SCALE_METRICS.map((metric, idx) => {
               const isSelected = metric.id === activeMetric.id;
