@@ -1,5 +1,6 @@
 import { useAppContext } from '../contexts/AppContext';
 import { CityComparisonSection } from '../components/analytics/CityComparisonSection';
+import { LocationUncertaintyComparison } from '../components/analytics/LocationUncertaintyComparison';
 import { LocationHeader } from '../components/layout/LocationHeader';
 import { ExploreMapSection } from '../components/maps/ExploreMapSection';
 import { ErrorBanner, LoadingSkeleton } from '../components/StatusStates';
@@ -35,6 +36,7 @@ export function ExplorePage() {
             theme={theme}
             onSelectLocation={setSelectedLocation}
           />
+          <LocationUncertaintyComparison />
         </>
       )}
     </div>

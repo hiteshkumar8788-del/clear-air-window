@@ -4,6 +4,7 @@ import { AQIHero } from '../components/aqi/AQIHero';
 import { PollutantGrid } from '../components/aqi/PollutantGrid';
 import { WeatherStrip } from '../components/aqi/WeatherStrip';
 import { CityComparisonSection } from '../components/analytics/CityComparisonSection';
+import { LocationUncertaintyComparison } from '../components/analytics/LocationUncertaintyComparison';
 import { HistoricalTrendsSection } from '../components/analytics/HistoricalTrendsSection';
 import { HourlyForecastSection } from '../components/forecast/HourlyForecastSection';
 import { LocationHeader } from '../components/layout/LocationHeader';
@@ -83,6 +84,8 @@ export function OverviewPage() {
             theme={theme}
             onSelectLocation={setSelectedLocation}
           />
+
+          <LocationUncertaintyComparison />
         </>
       )}
     </div>
