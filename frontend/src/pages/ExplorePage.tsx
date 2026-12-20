@@ -31,12 +31,12 @@ export function ExplorePage() {
             theme={theme}
             onSelectLocation={setSelectedLocation}
           />
+          <LocationUncertaintyComparison />
           <CityComparisonSection
             currentLocation={selectedLocation}
             theme={theme}
             onSelectLocation={setSelectedLocation}
           />
-          <LocationUncertaintyComparison />
         </>
       )}
     </div>

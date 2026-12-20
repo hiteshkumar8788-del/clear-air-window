@@ -79,13 +79,13 @@ export function OverviewPage() {
             onSelectLocation={setSelectedLocation}
           />
 
+          <LocationUncertaintyComparison />
+
           <CityComparisonSection
             currentLocation={selectedLocation}
             theme={theme}
             onSelectLocation={setSelectedLocation}
           />
-
-          <LocationUncertaintyComparison />
         </>
       )}
     </div>
