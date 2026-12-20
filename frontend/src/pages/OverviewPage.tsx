@@ -59,32 +59,38 @@ export function OverviewPage() {
 
           <PollutantGrid current={airQuality.current} />
 
-          <BestWindowSection
-            data={recommendations}
-            hourly={forecast?.hourly ?? []}
-            meta={meta}
-            duration={duration}
-            onDurationChange={setDuration}
-          />
+          <div id="home-section-best-time">
+            <BestWindowSection
+              data={recommendations}
+              hourly={forecast?.hourly ?? []}
+              meta={meta}
+              duration={duration}
+              onDurationChange={setDuration}
+            />
+          </div>
 
-          <HourlyForecastSection data={forecast} />
+          <div id="home-section-forecast" className="space-y-8 sm:space-y-12">
+            <HourlyForecastSection data={forecast} />
 
-          <HistoricalTrendsSection location={selectedLocation} />
+            <HistoricalTrendsSection location={selectedLocation} />
+          </div>
 
-          <ExploreMapSection
-            currentLocation={selectedLocation}
-            savedLocations={savedLocations}
-            cpcbStations={airQuality.cpcb_stations}
-            theme={theme}
-          />
+          <div id="home-section-map" className="space-y-8 sm:space-y-12">
+            <ExploreMapSection
+              currentLocation={selectedLocation}
+              savedLocations={savedLocations}
+              cpcbStations={airQuality.cpcb_stations}
+              theme={theme}
+            />
 
-          <LocationUncertaintyComparison />
+            <LocationUncertaintyComparison />
 
-          <CityComparisonSection
-            currentLocation={selectedLocation}
-            theme={theme}
-            onSelectLocation={setSelectedLocation}
-          />
+            <CityComparisonSection
+              currentLocation={selectedLocation}
+              theme={theme}
+              onSelectLocation={setSelectedLocation}
+            />
+          </div>
         </>
       )}
     </div>

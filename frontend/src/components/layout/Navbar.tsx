@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
   Bell,
   CalendarClock,
@@ -374,6 +374,60 @@ export function Navbar() {
 
 /** Fixed thumb-friendly bottom navigation bar for phones and narrow viewports. */
 export function MobileBottomNav() {
+  const { pathname } = useLocation();
+  const [homeScrolledSection, setHomeScrolledSection] = useState<string>('/');
+
+  useEffect(() => {
+    if (pathname !== '/') {
+      return;
+    }
+
+    let rafId = 0;
+
+    const computeActiveHomeSection = () => {
+      rafId = 0;
+      const triggerY = Math.max(140, window.innerHeight * 0.45);
+      const mapEl = document.getElementById('home-section-map');
+      const forecastEl = document.getElementById('home-section-forecast');
+      const bestTimeEl = document.getElementById('home-section-best-time');
+
+      let next = '/';
+      if (mapEl && mapEl.getBoundingClientRect().top <= triggerY) {
+        next = '/explore';
+      } else if (forecastEl && forecastEl.getBoundingClientRect().top <= triggerY) {
+        next = '/forecast';
+      } else if (bestTimeEl && bestTimeEl.getBoundingClientRect().top <= triggerY) {
+        next = '/best-time';
+      }
+
+      setHomeScrolledSection((prev) => (prev === next ? prev : next));
+    };
+
+    const scheduleCheck = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(computeActiveHomeSection);
+    };
+
+    computeActiveHomeSection();
+    window.addEventListener('scroll', scheduleCheck, { passive: true });
+    window.addEventListener('resize', scheduleCheck, { passive: true });
+
+    const observer =
+      typeof MutationObserver !== 'undefined'
+        ? new MutationObserver(scheduleCheck)
+        : null;
+    observer?.observe(document.body, { childList: true, subtree: true });
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', scheduleCheck);
+      window.removeEventListener('resize', scheduleCheck);
+      observer?.disconnect();
+    };
+  }, [pathname]);
+
+  const activeMobileRoute = pathname === '/' ? homeScrolledSection : pathname;
+
   return (
     <nav
       aria-label="Mobile quick navigation"
@@ -382,25 +436,32 @@ export function MobileBottomNav() {
       <div className="mx-auto grid max-w-lg grid-cols-5 gap-1">
         {MOBILE_TAB_LINKS.map((item) => {
           const Icon = item.Icon;
+          const isActive = item.end
+            ? activeMobileRoute === item.to
+            : activeMobileRoute === item.to || activeMobileRoute.startsWith(`${item.to}/`);
+
           return (
-            <NavLink
+            <Link
               key={item.to}
               to={item.to}
-              end={item.end}
-              style={({ isActive }) =>
-                isActive ? { backgroundColor: 'var(--glass-active-pill)' } : undefined
-              }
-              className={({ isActive }) =>
-                `relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-semibold transition ${
-                  isActive
-                    ? 'text-[var(--accent)] shadow-sm after:absolute after:inset-x-3 after:top-0 after:border-t-[3px] after:border-[var(--accent)]'
-                    : 'text-[var(--text-primary)] opacity-80 hover:opacity-100'
-                }`
-              }
+              aria-current={isActive ? 'page' : undefined}
+              onClick={() => {
+                if (item.to === '/' && pathname === '/') {
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                } else {
+                  window.scrollTo({ top: 0, behavior: 'auto' });
+                }
+              }}
+              style={isActive ? { backgroundColor: 'var(--glass-active-pill)' } : undefined}
+              className={`relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] transition ${
+                isActive
+                  ? 'font-bold text-[var(--accent)] shadow-sm after:absolute after:inset-x-3 after:top-0 after:border-t-[3px] after:border-[var(--accent)]'
+                  : 'font-medium text-[var(--text-primary)] opacity-75 hover:opacity-100'
+              }`}
             >
               <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
               <span className="truncate leading-none">{item.shortLabel}</span>
-            </NavLink>
+            </Link>
           );
         })}
       </div>
