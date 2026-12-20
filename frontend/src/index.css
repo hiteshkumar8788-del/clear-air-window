@@ -55,12 +55,12 @@
 
 [data-theme='festive'] {
   --bg-canvas: #eaf2f9;
-  --bg-surface: #ffffff;
+  --bg-surface: rgba(255, 255, 255, 0.96);
   --bg-surface-alt: #fef2f2;
-  --bg-surface-soft: #fde2e4;
-  --border-subtle: #f5a3af;
-  --border-strong: #dc2626;
-  --card-shadow: 0 6px 18px -4px rgba(153, 27, 27, 0.14), 0 2px 6px rgba(21, 128, 61, 0.10);
+  --bg-surface-soft: #fde8ea;
+  --border-subtle: #efb7c0;
+  --border-strong: #c81e1e;
+  --card-shadow: 0 6px 18px -4px rgba(153, 27, 27, 0.11), 0 2px 6px rgba(21, 128, 61, 0.09);
   --text-primary: #27090d;
   --text-secondary: #5c1f28;
   --text-muted: #7f3943;
@@ -70,7 +70,7 @@
   --accent-mint: #86efac;
   --accent-soft: #fee2e2;
   --accent-border: #f87171;
-  --hero-gradient: linear-gradient(135deg, #881313 0%, #b91c1c 46%, #14532d 100%);
+  --hero-gradient: linear-gradient(135deg, #881313 0%, #b91c1c 48%, #14532d 100%);
   --mint-gradient: linear-gradient(135deg, #dcfce7 0%, #ffffff 52%, #fee2e2 100%);
   --footer-bg: linear-gradient(135deg, #7f1d1d 0%, #14532d 100%);
   --footer-text: #ffffff;
@@ -85,8 +85,8 @@
   --chart-axis: #5c1f28;
   --chart-tooltip-bg: #ffffff;
   --chart-tooltip-border: #dc2626;
-  --glass-bar-bg: linear-gradient(90deg, rgba(254, 226, 226, 0.44) 0%, rgba(255, 255, 255, 0.38) 50%, rgba(220, 252, 231, 0.44) 100%);
-  --glass-bar-border: rgba(245, 163, 175, 0.48);
+  --glass-bar-bg: linear-gradient(90deg, rgba(254, 226, 226, 0.44) 0%, rgba(255, 255, 255, 0.56) 50%, rgba(220, 252, 231, 0.44) 100%);
+  --glass-bar-border: rgba(239, 183, 192, 0.5);
   --glass-active-pill: rgba(255, 241, 242, 0.92);
   color-scheme: light;
 }
@@ -240,7 +240,9 @@ dialog::backdrop {
 .festive-canvas-bg {
   background-color: #eaf2f9;
   background-image:
-    linear-gradient(180deg, rgba(254, 242, 242, 0.72) 0%, rgba(234, 242, 249, 0.92) 48%, rgba(240, 253, 244, 0.85) 100%);
+    radial-gradient(ellipse 48% 58% at 4% 22%, rgba(220, 38, 38, 0.14), transparent 68%),
+    radial-gradient(ellipse 48% 58% at 96% 24%, rgba(22, 163, 74, 0.14), transparent 68%),
+    linear-gradient(180deg, rgba(254, 242, 242, 0.6) 0%, rgba(234, 242, 249, 0.9) 50%, rgba(240, 253, 244, 0.78) 100%);
 }
 
 @keyframes warm-bokeh-pulse {
@@ -303,7 +305,7 @@ dialog::backdrop {
   background-color: var(--bg-surface-alt);
 }
 
-[data-theme='dark'] .leaflet-tile-pane {
+[data-theme='dark'] .leaflet-container:not(.carto-native-dark) .leaflet-tile-pane {
   filter: invert(100%) hue-rotate(196deg) saturate(130%) brightness(92%) contrast(88%);
 }
 
@@ -312,4 +314,10 @@ dialog::backdrop {
   background-color: #172b3a;
   color: #f8fafc;
   border: 1px solid #37576e;
+}
+
+
+/* Soften OpenStreetMap tiles in light/festive two-pin comparison map so pins and trust rings pop cleanly */
+.caw-calm-map .leaflet-tile-pane {
+  filter: saturate(0.45) contrast(0.95) brightness(1.03);
 }

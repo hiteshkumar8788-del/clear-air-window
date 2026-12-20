@@ -220,6 +220,29 @@ export interface HistoricalTrendsResult {
   hourly: HistoricalHourlyPoint[];
 }
 
+export interface ComparisonPinSnapshot {
+  name: string;
+  estimatedAqi: number;
+  rangeLow: number;
+  rangeHigh: number;
+  nearestDistanceKm: number;
+  nearestAgeHours: number;
+  confidencePct: number;
+  tier: 'VERIFIED' | 'ESTIMATED' | 'UNVERIFIED';
+  projectedAvgAqi?: number;
+  projectedPeakAqi?: number;
+  historicalAvgAqi?: number;
+}
+
+export interface TwoPinComparisonSnapshot {
+  pinA: ComparisonPinSnapshot;
+  pinB: ComparisonPinSnapshot;
+  timeMode: 'now' | 'slot';
+  windowLabel: string;
+  winnerId: 'pin-a' | 'pin-b' | null;
+  verdictHeadline: string;
+}
+
 export interface AssistantResponse {
   answer: string;
   language: 'en' | 'hi';

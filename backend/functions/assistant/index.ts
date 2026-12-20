@@ -9,7 +9,7 @@ import { searchLocations } from '../../shared/clients/geocoding.js';
 import { generateRecommendations } from '../../shared/engine/recommendationEngine.js';
 import { analyzeHourlyTrends } from '../../shared/engine/trendAnalysis.js';
 import { extractUpcomingHourly, getAirQualityBundle } from '../../shared/services/airQualityService.js';
-import type { LocationPoint } from '../../shared/types/domain.js';
+import type { LocationPoint, TwoPinComparisonSnapshot } from '../../shared/types/domain.js';
 import { extractMentionedLocation } from '../../shared/utils/locationParser.js';
 import { errorResponse, okResponse } from '../../shared/utils/response.js';
 import { parseCoordinates, parseDurationHours, ValidationError } from '../../shared/utils/validation.js';
@@ -56,12 +56,22 @@ export async function handler(event: APIGatewayProxyEvent): Promise<APIGatewayPr
           .slice(-6)
       : [];
 
+    const comparisonContext =
+      body.comparison_context &&
+      typeof body.comparison_context === 'object' &&
+      'pinA' in body.comparison_context &&
+      'pinB' in body.comparison_context
+        ? (body.comparison_context as TwoPinComparisonSnapshot)
+        : undefined;
+
     let targetLat = lat;
     let targetLon = lon;
     let locationName = baseLocationName;
     let resolvedLocation: LocationPoint | undefined;
 
-    const mentionedCity = extractMentionedLocation(question, history, baseLocationName);
+    const mentionedCity = comparisonContext
+      ? null
+      : extractMentionedLocation(question, history, baseLocationName);
     if (mentionedCity) {
       const mentionedLower = mentionedCity.toLowerCase();
       const baseLower = baseLocationName.toLowerCase();
@@ -109,6 +119,7 @@ export async function handler(event: APIGatewayProxyEvent): Promise<APIGatewayPr
       language,
       userName,
       resolvedLocation,
+      comparisonContext,
     });
 
     return okResponse(answer, {

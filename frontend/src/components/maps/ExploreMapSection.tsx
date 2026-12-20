@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
-import { MapPin, Radio } from 'lucide-react';
-import { fetchCityComparisons, fetchIndiaHierarchy } from '../../services/apiClient';
+import { LocateFixed, MapPin, Radio } from 'lucide-react';
+import {
+  fetchCityComparisons,
+  fetchIndiaHierarchy,
+  reverseLookupLocation,
+} from '../../services/apiClient';
+import { findNearestFallbackLocation } from '../../services/staticFallback';
 import type {
   CityComparisonItem,
   CpcbStationReading,
@@ -45,6 +50,69 @@ export function ExploreMapSection({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedStation, setSelectedStation] = useState<SelectedStationInfo | null>(null);
+  const [locatingMe, setLocatingMe] = useState(false);
+  const [geoMessage, setGeoMessage] = useState<string | null>(null);
+  const [userGpsPin, setUserGpsPin] = useState<{ lat: number; lon: number; label: string } | null>(
+    null
+  );
+
+  function handleGoToMyLocation() {
+    if (!('geolocation' in navigator)) {
+      setGeoMessage(`Geolocation unavailable in this browser. Centered on ${currentLocation.name}.`);
+      mapInstanceRef.current?.setView([currentLocation.lat, currentLocation.lon], 11, {
+        animate: true,
+      });
+      return;
+    }
+
+    setLocatingMe(true);
+    setGeoMessage(null);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lon = pos.coords.longitude;
+        let resolved: LocationPoint;
+        try {
+          resolved = await reverseLookupLocation(lat, lon);
+        } catch {
+          const nearest = findNearestFallbackLocation(lat, lon, 250);
+          resolved = nearest
+            ? {
+                name: nearest.name,
+                admin1: nearest.admin1,
+                country: nearest.country,
+                lat,
+                lon,
+                timezone: nearest.timezone,
+              }
+            : {
+                name: `Location (${lat.toFixed(2)}, ${lon.toFixed(2)})`,
+                country: 'India',
+                lat,
+                lon,
+              };
+        }
+
+        setUserGpsPin({ lat, lon, label: resolved.name });
+        setGeoMessage(`Map relocated to your location: ${resolved.name}`);
+        onSelectLocation(resolved);
+        mapInstanceRef.current?.setView([lat, lon], 12, { animate: true });
+        setLocatingMe(false);
+      },
+      (geoErr) => {
+        setLocatingMe(false);
+        setGeoMessage(
+          geoErr.code === geoErr.PERMISSION_DENIED
+            ? `Location permission declined. Centered on ${currentLocation.name}.`
+            : `Could not detect GPS right now. Centered on ${currentLocation.name}.`
+        );
+        mapInstanceRef.current?.setView([currentLocation.lat, currentLocation.lon], 11, {
+          animate: true,
+        });
+      },
+      { enableHighAccuracy: false, timeout: 8000 }
+    );
+  }
 
   async function loadNearby() {
     setLoading(true);
@@ -116,6 +184,14 @@ export function ExploreMapSection({
 
   useEffect(() => {
     void loadNearby();
+    if (
+      userGpsPin &&
+      (Math.abs(currentLocation.lat - userGpsPin.lat) > 0.25 ||
+        Math.abs(currentLocation.lon - userGpsPin.lon) > 0.25)
+    ) {
+      setUserGpsPin(null);
+      setGeoMessage(null);
+    }
   }, [currentLocation.lat, currentLocation.lon, currentLocation.name, currentLocation.admin1]);
 
   useEffect(() => {
@@ -150,7 +226,9 @@ export function ExploreMapSection({
     if (!map || !layer) return;
 
     layer.clearLayers();
-    map.setView([currentLocation.lat, currentLocation.lon], 10, { animate: true });
+    const targetLat = userGpsPin?.lat ?? currentLocation.lat;
+    const targetLon = userGpsPin?.lon ?? currentLocation.lon;
+    map.setView([targetLat, targetLon], userGpsPin ? 11 : 10, { animate: true });
 
     for (const city of nearby) {
       const isActive =
@@ -195,6 +273,30 @@ export function ExploreMapSection({
       marker.addTo(layer);
     }
 
+    if (userGpsPin) {
+      L.circle([userGpsPin.lat, userGpsPin.lon], {
+        radius: 1200,
+        color: '#2563EB',
+        weight: 1.5,
+        opacity: 0.55,
+        fillColor: '#3B82F6',
+        fillOpacity: 0.14,
+        interactive: false,
+      }).addTo(layer);
+
+      const myPin = L.circleMarker([userGpsPin.lat, userGpsPin.lon], {
+        radius: 9,
+        color: '#FFFFFF',
+        weight: 3,
+        fillColor: '#2563EB',
+        fillOpacity: 1,
+      }).addTo(layer);
+      myPin.bindTooltip(`My Location · ${userGpsPin.label}`, {
+        direction: 'top',
+        offset: [0, -8],
+      });
+    }
+
     for (const st of cpcbStations) {
       const stMarker = L.circleMarker([st.latitude, st.longitude], {
         radius: 6,
@@ -219,7 +321,7 @@ export function ExploreMapSection({
       );
       stMarker.addTo(layer);
     }
-  }, [currentLocation, nearby, cpcbStations, theme]);
+  }, [currentLocation, nearby, cpcbStations, theme, userGpsPin]);
 
   return (
     <section aria-label="Explore air quality map" className="space-y-5">
@@ -231,6 +333,12 @@ export function ExploreMapSection({
           Click any marker to inspect model readings or switch your active location.
         </p>
       </div>
+
+      {geoMessage && (
+        <p role="status" className="text-xs font-medium text-[var(--text-secondary)]">
+          {geoMessage}
+        </p>
+      )}
 
       {error && <ErrorBanner message={error} onRetry={() => void loadNearby()} />}
 
@@ -279,14 +387,18 @@ export function ExploreMapSection({
       )}
 
       <div className="grid min-w-0 gap-5 lg:grid-cols-12 lg:gap-6">
+        {/* Left Side: Interactive Map */}
         <div className="min-w-0 overflow-hidden rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 shadow-[var(--card-shadow)] sm:p-3 lg:col-span-8">
-          <div
-            ref={mapContainerRef}
-            className="h-64 w-full rounded-[14px] sm:h-[400px]"
-            aria-label="Interactive nearby air quality map"
-          />
+          <div className="relative overflow-hidden rounded-[14px]">
+            <div
+              ref={mapContainerRef}
+              className="h-64 w-full sm:h-[400px] z-0"
+              aria-label="Interactive nearby air quality map"
+            />
+          </div>
         </div>
 
+        {/* Right Box: Selected Pin Details + My Location button */}
         <aside className="flex min-w-0 flex-col justify-between rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-[var(--card-shadow)] sm:p-6 lg:col-span-4">
           {loading && !selectedStation ? (
             <LoadingSkeleton />
@@ -321,26 +433,47 @@ export function ExploreMapSection({
                 </div>
               </dl>
 
-              {selectedStation.locationPoint && (
+              <div className="space-y-2 pt-2">
+                {selectedStation.locationPoint && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectLocation(selectedStation.locationPoint!)}
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-[12px] bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)]"
+                  >
+                    <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                    Analyze {selectedStation.name}
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  onClick={() => onSelectLocation(selectedStation.locationPoint!)}
-                  className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-[12px] bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)]"
+                  onClick={handleGoToMyLocation}
+                  disabled={locatingMe}
+                  title="Center map on my current location"
+                  aria-label="Go to my location on map"
+                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-60"
                 >
-                  <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                  Analyze {selectedStation.name}
+                  <LocateFixed className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
+                  <span>{locatingMe ? 'Locating...' : 'My Location'}</span>
                 </button>
-              )}
+              </div>
             </div>
           ) : (
-            <p className="text-sm text-[var(--text-secondary)]">
-              Select a location marker on the map to view details.
-            </p>
+            <div className="space-y-3">
+              <p className="text-sm text-[var(--text-secondary)]">
+                Select a location marker on the map to view details.
+              </p>
+              <button
+                type="button"
+                onClick={handleGoToMyLocation}
+                disabled={locatingMe}
+                className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-60"
+              >
+                <LocateFixed className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
+                <span>{locatingMe ? 'Locating...' : 'My Location'}</span>
+              </button>
+            </div>
           )}
-
-          <div className="mt-6 border-t border-[var(--border-subtle)] pt-3 text-xs text-[var(--text-muted)]">
-            CPCB live stations: {cpcbStations.length > 0 ? `${cpcbStations.length} loaded` : 'Optional (key unconfigured)'}. Only verified locations are plotted.
-          </div>
         </aside>
       </div>
     </section>

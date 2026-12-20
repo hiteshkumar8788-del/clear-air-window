@@ -6,6 +6,7 @@ import type {
   HourlyForecastPoint,
   LocationPoint,
   RecommendationResult,
+  TwoPinComparisonSnapshot,
 } from '../types/domain.js';
 import { getBedrockClient } from '../utils/awsClients.js';
 
@@ -26,6 +27,7 @@ export interface AssistantContext {
   language?: AssistantLanguage;
   userName?: string;
   resolvedLocation?: LocationPoint;
+  comparisonContext?: TwoPinComparisonSnapshot;
 }
 
 interface PeriodSummary {
@@ -131,9 +133,65 @@ function translateCategoryHindi(label: string): string {
   }
 }
 
+const COMPARISON_QUESTION_RE =
+  /(?:\bcompare\b|\bcomparison\b|\bbetween\b|\bvs\.?\b|\bversus\b|\blocation\s*[ab]\b|\bpin\s*[ab]\b|\btwo\s*locations?\b|\bboth\s*(?:locations?|places|pins)\b|\bwhich\s*(?:is|has|place|location|spot|ground)\b|तुलना|दोनों|में\s*से\s*(?:कहाँ|कौन)|लोकेशन\s*[ab])/i;
+
+function fmtDistWords(km: number, hi: boolean): string {
+  if (!Number.isFinite(km)) return hi ? 'पास कोई सेंसर नहीं' : 'no nearby sensor';
+  if (km < 1) {
+    const m = Math.max(50, Math.round(km * 1000));
+    return hi ? `${m} मीटर दूर` : `${m} m away`;
+  }
+  return hi ? `${km.toFixed(1)} किमी दूर` : `${km.toFixed(1)} km away`;
+}
+
+function answerComparisonHindi(c: TwoPinComparisonSnapshot, userName?: string): string {
+  const greet = userName ? `${userName} जी` : 'दोस्त';
+  const win = c.winnerId === 'pin-b' ? c.pinB : c.pinA;
+  const lose = c.winnerId === 'pin-b' ? c.pinA : c.pinB;
+  const winScore = c.timeMode === 'slot' && win.projectedAvgAqi !== undefined ? win.projectedAvgAqi : win.estimatedAqi;
+  const loseScore = c.timeMode === 'slot' && lose.projectedAvgAqi !== undefined ? lose.projectedAvgAqi : lose.estimatedAqi;
+  const winDist = fmtDistWords(win.nearestDistanceKm, true);
+  const loseRange = lose.tier === 'UNVERIFIED' ? `${lose.rangeLow}–${lose.rangeHigh} AQI (अनिश्चित सीमा)` : `लगभग ${loseScore} AQI`;
+
+  if (!Number.isFinite(winScore)) {
+    return `नमस्ते ${greet} 🌸, अभी इन दोनों जगहों के पास सक्रिय वायु गुणवत्ता सेंसर उपलब्ध नहीं हैं। कृपया Explore Map में शहर के पास दो पिन चुनें 📍।`;
+  }
+
+  return `${greet} 🌸, ${c.windowLabel} के लिए ${win.name} अधिक साफ और भरोसेमंद है ✨🌿! यहाँ अनुमानित स्तर ~${winScore} AQI (सेंसर ${winDist}, ${win.confidencePct}% भरोसा) है, जबकि ${lose.name} में ${loseRange} (${lose.confidencePct}% भरोसा) दिख रहा है 📍।`;
+}
+
+function answerComparisonEnglish(c: TwoPinComparisonSnapshot, userName?: string): string {
+  const greet = userName ? `Hi ${userName}` : 'Hey there';
+  const win = c.winnerId === 'pin-b' ? c.pinB : c.pinA;
+  const lose = c.winnerId === 'pin-b' ? c.pinA : c.pinB;
+  const winScore = c.timeMode === 'slot' && win.projectedAvgAqi !== undefined ? win.projectedAvgAqi : win.estimatedAqi;
+  const loseScore = c.timeMode === 'slot' && lose.projectedAvgAqi !== undefined ? lose.projectedAvgAqi : lose.estimatedAqi;
+  const winDist = fmtDistWords(win.nearestDistanceKm, false);
+  const loseText =
+    lose.tier === 'UNVERIFIED'
+      ? `a wider uncertain range of ${lose.rangeLow}–${lose.rangeHigh} AQI (${lose.confidencePct}% reliable)`
+      : `~${loseScore} AQI (${lose.confidencePct}% reliable)`;
+
+  if (!Number.isFinite(winScore)) {
+    return `${greet} 🌸, I couldn't find active air sensors within 15 km of those two spots right now. Try choosing two locations closer to city stations 📍!`;
+  }
+
+  const histTip =
+    c.timeMode === 'slot' && typeof win.historicalAvgAqi === 'number'
+      ? ` Yesterday during this same window, ${win.name} averaged ~${win.historicalAvgAqi} AQI 📊.`
+      : '';
+
+  return `${greet}! 🌸 For ${c.windowLabel}, ${win.name} is cleaner and more reliable ✨🌿 — expected around ~${winScore} AQI with a nearby sensor (${winDist}, ${win.confidencePct}% confidence), compared to ${lose.name} at ${loseText} 📍.${histTip}`;
+}
+
 function buildGroundedFacts(ctx: AssistantContext, lang: 'en' | 'hi', periods: PeriodSummary): string[] {
-  const { bundle, recommendations, locationName } = ctx;
+  const { bundle, recommendations, locationName, comparisonContext } = ctx;
   const facts: string[] = [];
+  if (comparisonContext && COMPARISON_QUESTION_RE.test(ctx.question)) {
+    facts.push(comparisonContext.verdictHeadline);
+    return facts;
+  }
   const top = recommendations.recommendations[0];
 
   if (lang === 'hi') {
@@ -179,6 +237,9 @@ function buildGroundedFacts(ctx: AssistantContext, lang: 'en' | 'hi', periods: P
 }
 
 function answerHindiGrounded(ctx: AssistantContext, periods: PeriodSummary): string {
+  if (ctx.comparisonContext && COMPARISON_QUESTION_RE.test(ctx.question)) {
+    return answerComparisonHindi(ctx.comparisonContext, ctx.userName);
+  }
   const q = ctx.question.toLowerCase().trim();
   const { bundle, recommendations, trendInsight, locationName, userName } = ctx;
   const top = recommendations.recommendations[0];
@@ -303,6 +364,9 @@ function answerHindiGrounded(ctx: AssistantContext, periods: PeriodSummary): str
 }
 
 function answerEnglishGrounded(ctx: AssistantContext, periods: PeriodSummary): string {
+  if (ctx.comparisonContext && COMPARISON_QUESTION_RE.test(ctx.question)) {
+    return answerComparisonEnglish(ctx.comparisonContext, ctx.userName);
+  }
   const q = ctx.question.toLowerCase().trim();
   const { bundle, recommendations, trendInsight, locationName, userName } = ctx;
   const top = recommendations.recommendations[0];
@@ -460,6 +524,7 @@ export async function askPollutionAssistant(ctx: AssistantContext): Promise<Assi
         trend_analysis: ctx.trendInsight,
         recommendations: ctx.recommendations.recommendations.slice(0, 3),
         baseline_24h_avg_pm25: ctx.recommendations.baseline_24h_avg_pm25,
+        ...(ctx.comparisonContext ? { two_location_comparison: ctx.comparisonContext } : {}),
       };
 
       const languageInstruction =

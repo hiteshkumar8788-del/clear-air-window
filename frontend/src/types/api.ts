@@ -269,6 +269,31 @@ export interface CityComparisonItem {
   stale: boolean;
 }
 
+export interface ComparisonPinSnapshot {
+  name: string;
+  estimatedAqi: number;
+  rangeLow: number;
+  rangeHigh: number;
+  nearestDistanceKm: number;
+  nearestAgeHours: number;
+  confidencePct: number;
+  tier: 'VERIFIED' | 'ESTIMATED' | 'UNVERIFIED';
+  projectedAvgAqi?: number;
+  projectedPeakAqi?: number;
+  historicalAvgAqi?: number;
+}
+
+export interface TwoPinComparisonSnapshot {
+  pinA: ComparisonPinSnapshot;
+  pinB: ComparisonPinSnapshot;
+  timeMode: 'now' | 'slot';
+  windowLabel: string;
+  winnerId: 'pin-a' | 'pin-b' | null;
+  verdictHeadline: string;
+  /** Internal coordinates used solely for ad-hoc time-slot re-evaluation in Ask AI; never displayed in UI. */
+  internalCoords?: { aLat: number; aLng: number; bLat: number; bLng: number };
+}
+
 export interface ApiEnvelope<T> {
   success: boolean;
   data?: T;

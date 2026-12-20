@@ -14,6 +14,7 @@ import type {
   RecommendationsResponseData,
   StatisticalTrendInsight,
   TimeWindowRecommendation,
+  TwoPinComparisonSnapshot,
   UsAqiCategory,
   UserPreferences,
 } from '../types/api';
@@ -781,7 +782,8 @@ export async function fallbackAskAssistant(
   duration: 1 | 2 | 3,
   language: 'auto' | 'en' | 'hi' = 'auto',
   userName?: string,
-  history?: Array<{ role: 'user' | 'assistant'; text: string }>
+  history?: Array<{ role: 'user' | 'assistant'; text: string }>,
+  comparisonContext?: TwoPinComparisonSnapshot
 ): Promise<{ data: AssistantResponse; meta: ApiMeta }> {
   let targetLat = lat;
   let targetLon = lon;
@@ -849,7 +851,28 @@ export async function fallbackAskAssistant(
   const greetEn = userName ? `Hi ${userName}` : 'Hey there';
 
   let answer: string;
-  if (isHindi) {
+  if (
+    comparisonContext &&
+    /(?:\bcompare\b|\bcomparison\b|\bbetween\b|\bvs\.?\b|\bversus\b|\blocation\s*[ab]\b|\bpin\s*[ab]\b|\btwo\s*locations?\b|\bboth\s*(?:locations?|places|pins)\b|\bwhich\s*(?:is|has|place|location|spot|ground)\b|तुलना|दोनों|में\s*से\s*(?:कहाँ|कौन)|लोकेशन\s*[ab])/i.test(
+      question
+    )
+  ) {
+    const win = comparisonContext.winnerId === 'pin-b' ? comparisonContext.pinB : comparisonContext.pinA;
+    const lose = comparisonContext.winnerId === 'pin-b' ? comparisonContext.pinA : comparisonContext.pinB;
+    const winScore =
+      comparisonContext.timeMode === 'slot' && win.projectedAvgAqi !== undefined
+        ? win.projectedAvgAqi
+        : win.estimatedAqi;
+    const loseScore =
+      comparisonContext.timeMode === 'slot' && lose.projectedAvgAqi !== undefined
+        ? lose.projectedAvgAqi
+        : lose.estimatedAqi;
+    answer = isHindi
+      ? `${greetHi}, ${comparisonContext.windowLabel} के लिए ${win.name} ज्यादा साफ और भरोसेमंद है ✨🌿 (~${winScore} AQI, ${win.confidencePct}% भरोसा), जबकि ${lose.name} (~${loseScore} AQI, ${lose.confidencePct}% भरोसा) है 📍।`
+      : `${greetEn} 🌸, for ${comparisonContext.windowLabel}, ${win.name} is cleaner and more reliable ✨🌿 (~${winScore} AQI, ${win.confidencePct}% reliability) compared to ${lose.name} (${
+          lose.tier === 'UNVERIFIED' ? `${lose.rangeLow}–${lose.rangeHigh} AQI range` : `~${loseScore} AQI`
+        }, ${lose.confidencePct}% reliability) 📍.`;
+  } else if (isHindi) {
     if (/बच्च|खेल|bachch|kid|child|play/.test(q)) {
       answer =
         aqiNum !== null && aqiNum > 150

@@ -14,6 +14,7 @@ import type {
   HistoricalTrendsData,
   LocationPoint,
   RecommendationsResponseData,
+  TwoPinComparisonSnapshot,
   UserPreferences,
 } from '../types/api';
 import type { IndiaHierarchyResponse } from '../types/hierarchy';
@@ -384,9 +385,23 @@ export async function askAssistant(payload: {
   history?: Array<{ role: 'user' | 'assistant'; text: string }>;
   language?: 'auto' | 'en' | 'hi';
   user_name?: string;
+  comparison_context?: TwoPinComparisonSnapshot;
 }): Promise<{ data: AssistantResponse; meta: ApiMeta }> {
+  const cleanComparison = payload.comparison_context
+    ? {
+        pinA: payload.comparison_context.pinA,
+        pinB: payload.comparison_context.pinB,
+        timeMode: payload.comparison_context.timeMode,
+        windowLabel: payload.comparison_context.windowLabel,
+        winnerId: payload.comparison_context.winnerId,
+        verdictHeadline: payload.comparison_context.verdictHeadline,
+      }
+    : undefined;
+
+  const wirePayload = { ...payload, comparison_context: cleanComparison };
+
   try {
-    return await requestApi<AssistantResponse>('/api/assistant', 'POST', payload);
+    return await requestApi<AssistantResponse>('/api/assistant', 'POST', wirePayload);
   } catch (err) {
     if (shouldUseStaticFallback(err)) {
       return fallbackAskAssistant(
@@ -397,7 +412,8 @@ export async function askAssistant(payload: {
         payload.duration,
         payload.language,
         payload.user_name,
-        payload.history
+        payload.history,
+        cleanComparison
       );
     }
     throw err;

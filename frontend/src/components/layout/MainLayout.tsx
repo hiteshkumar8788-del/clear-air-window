@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { useAppContext } from '../../contexts/AppContext';
+import { FloatingAskMeWidget } from '../assistant/AiChatWidget';
 import { LoginModal } from '../auth/LoginModal';
 import { SnowfallOverlay } from '../SnowfallOverlay';
 import { Footer } from './Footer';
@@ -35,6 +36,7 @@ export function MainLayout({ children }: { children: ReactNode }) {
       </div>
 
       <MobileBottomNav />
+      <FloatingAskMeWidget />
       <LoginModal />
     </div>
   );

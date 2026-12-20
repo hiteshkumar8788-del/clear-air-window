@@ -8,7 +8,6 @@ import {
   fetchAlerts,
 } from '../services/apiClient';
 import type {
-  AlertCondition,
   AlertEvaluationItem,
   AlertRule,
   LocationPoint,
@@ -33,7 +32,6 @@ export function AwsAlertsPanel({ location, defaultThreshold = 150 }: AwsAlertsPa
   const activeUserId = accountUserId ?? 'guest-user';
 
   const activityId = useId();
-  const conditionId = useId();
   const thresholdId = useId();
   const startTimeId = useId();
   const endTimeId = useId();
@@ -41,7 +39,6 @@ export function AwsAlertsPanel({ location, defaultThreshold = 150 }: AwsAlertsPa
 
   const [alerts, setAlerts] = useState<AlertRule[]>([]);
   const [activityName, setActivityName] = useState('Morning Walk');
-  const [condition, setCondition] = useState<AlertCondition>('below');
   const [threshold, setThreshold] = useState<number>(defaultThreshold);
   const [timeStart, setTimeStart] = useState('06:00');
   const [timeEnd, setTimeEnd] = useState('09:00');
@@ -82,7 +79,7 @@ export function AwsAlertsPanel({ location, defaultThreshold = 150 }: AwsAlertsPa
         lat: location.lat,
         lon: location.lon,
         pollutant: 'us_aqi',
-        condition,
+        condition: 'below',
         activity_name: activityName.trim() || 'Outdoor Activity',
         time_window_start: hasTimeWindow ? timeStart : undefined,
         time_window_end: hasTimeWindow ? timeEnd : undefined,
@@ -185,21 +182,15 @@ export function AwsAlertsPanel({ location, defaultThreshold = 150 }: AwsAlertsPa
         </div>
 
         <div className="sm:col-span-2">
-          <label
-            htmlFor={conditionId}
-            className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
-          >
+          <span className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
             When US AQI
-          </label>
-          <select
-            id={conditionId}
-            value={condition}
-            onChange={(e) => setCondition(e.target.value as AlertCondition)}
-            className="h-11 w-full rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-surface-alt)] px-2 text-base text-[var(--text-primary)] sm:h-9 sm:text-xs"
+          </span>
+          <div
+            aria-label="Condition fixed to is below"
+            className="flex h-11 w-full items-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] px-3 text-base font-medium text-[var(--text-primary)] sm:h-9 sm:px-2.5 sm:text-xs"
           >
-            <option value="below">Is below</option>
-            <option value="above">Is above</option>
-          </select>
+            Is below
+          </div>
         </div>
 
         <div className="sm:col-span-2">

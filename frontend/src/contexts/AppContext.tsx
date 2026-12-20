@@ -22,6 +22,7 @@ import type {
   LocationPoint,
   RecommendationsResponseData,
   SavedLocation,
+  TwoPinComparisonSnapshot,
   UserProfile,
 } from '../types/api';
 import { deriveAccountUserId } from '../utils/accountId';
@@ -66,6 +67,8 @@ interface AppContextValue {
   loading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
+  twoPinComparison: TwoPinComparisonSnapshot | null;
+  setTwoPinComparison: (snapshot: TwoPinComparisonSnapshot | null) => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -100,6 +103,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [alertEvaluations, setAlertEvaluations] = useState<AlertEvaluationItem[]>([]);
   const [dismissedAlertIds, setDismissedAlertIds] = useState<string[]>([]);
+  const [twoPinComparison, setTwoPinComparison] = useState<TwoPinComparisonSnapshot | null>(null);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -297,6 +301,8 @@ function normalizeLocName(loc: LocationPoint): LocationPoint {
         loading,
         error,
         refresh,
+        twoPinComparison,
+        setTwoPinComparison,
       }}
     >
       {children}

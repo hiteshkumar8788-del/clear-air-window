@@ -313,6 +313,86 @@ test('alerts handler validates deletions and rejects invalid threshold', async (
   assert.ok(/\p{Extended_Pictographic}/u.test(softRes.answer));
   assert.ok(softRes.answer.includes('Ananya'));
 
+  const cmpEnRes = await askPollutionAssistant({
+    question: 'Compare Location A and Location B from 12:00 PM to 2:00 PM',
+    locationName: 'Delhi',
+    bundle: {
+      location_key: buildLocationKey(testLat, testLon),
+      latitude: testLat,
+      longitude: testLon,
+      timezone: 'Asia/Kolkata',
+      utc_offset_seconds: 19800,
+      current: {
+        pm2_5: 90,
+        pm10: 140,
+        carbon_monoxide: 220,
+        nitrogen_dioxide: 20,
+        sulphur_dioxide: 6,
+        ozone: 35,
+        us_aqi: 170,
+        european_aqi: 60,
+        us_aqi_category: { label: 'Unhealthy', range: '151-200', level: 'unhealthy', guidance: 'Limit.' },
+        measured_at: nowIso,
+      },
+      weather: { temperature_2m: 20, relative_humidity_2m: 50, precipitation: 0, wind_speed_10m: 6, wind_direction_10m: 120, time: nowIso },
+      hourly: [],
+      source: 'Offline test cache',
+      data_type: 'model_forecast',
+      fetched_at: nowIso,
+      expires_at: Math.floor(Date.now() / 1000) + 600,
+    },
+    recommendations: { location: 'Delhi', duration_hours: 2, evaluated_hours: 24, baseline_24h_avg_pm25: 90, recommendations: [], disclaimer: 'Guide only', limitations: [] },
+    trendInsight: { direction: 'Stable', change_percent: 0, peak_hour: nowIso, peak_pm25: 90, lowest_hour: nowIso, lowest_pm25: 75, spike_hours: [], summary: 'Steady.' },
+    userName: 'Ananya',
+    comparisonContext: {
+      pinA: { name: 'Connaught Place', estimatedAqi: 210, rangeLow: 185, rangeHigh: 235, nearestDistanceKm: 0.2, nearestAgeHours: 0.1, confidencePct: 91, tier: 'VERIFIED', projectedAvgAqi: 185, projectedPeakAqi: 195 },
+      pinB: { name: 'Outskirts Park', estimatedAqi: 189, rangeLow: 89, rangeHigh: 289, nearestDistanceKm: 8.0, nearestAgeHours: 4.0, confidencePct: 2, tier: 'UNVERIFIED', projectedAvgAqi: 180, projectedPeakAqi: 210 },
+      timeMode: 'slot',
+      windowLabel: '12:00 PM – 2:00 PM',
+      winnerId: 'pin-a',
+      verdictHeadline: 'Connaught Place is cleaner and more reliable for 12:00 PM – 2:00 PM.',
+    },
+  });
+  assert.ok(cmpEnRes.answer.includes('Connaught Place'));
+  assert.ok(cmpEnRes.answer.includes('12:00 PM – 2:00 PM'));
+  assert.ok(cmpEnRes.answer.includes('91%'));
+
+  const cmpHiRes = await askPollutionAssistant({
+    question: 'दोनों लोकेशन में से कहाँ हवा साफ और भरोसेमंद है?',
+    locationName: 'Delhi',
+    language: 'hi',
+    bundle: {
+      location_key: buildLocationKey(testLat, testLon),
+      latitude: testLat,
+      longitude: testLon,
+      timezone: 'Asia/Kolkata',
+      utc_offset_seconds: 19800,
+      current: {
+        pm2_5: 90, pm10: 140, carbon_monoxide: 220, nitrogen_dioxide: 20, sulphur_dioxide: 6, ozone: 35, us_aqi: 170, european_aqi: 60,
+        us_aqi_category: { label: 'Unhealthy', range: '151-200', level: 'unhealthy', guidance: 'Limit.' },
+        measured_at: nowIso,
+      },
+      weather: { temperature_2m: 20, relative_humidity_2m: 50, precipitation: 0, wind_speed_10m: 6, wind_direction_10m: 120, time: nowIso },
+      hourly: [],
+      source: 'Offline test cache',
+      data_type: 'model_forecast',
+      fetched_at: nowIso,
+      expires_at: Math.floor(Date.now() / 1000) + 600,
+    },
+    recommendations: { location: 'Delhi', duration_hours: 2, evaluated_hours: 24, baseline_24h_avg_pm25: 90, recommendations: [], disclaimer: 'Guide only', limitations: [] },
+    trendInsight: { direction: 'Stable', change_percent: 0, peak_hour: nowIso, peak_pm25: 90, lowest_hour: nowIso, lowest_pm25: 75, spike_hours: [], summary: 'Steady.' },
+    comparisonContext: {
+      pinA: { name: 'Connaught Place', estimatedAqi: 210, rangeLow: 185, rangeHigh: 235, nearestDistanceKm: 0.2, nearestAgeHours: 0.1, confidencePct: 91, tier: 'VERIFIED', projectedAvgAqi: 185, projectedPeakAqi: 195 },
+      pinB: { name: 'Outskirts Park', estimatedAqi: 189, rangeLow: 89, rangeHigh: 289, nearestDistanceKm: 8.0, nearestAgeHours: 4.0, confidencePct: 2, tier: 'UNVERIFIED', projectedAvgAqi: 180, projectedPeakAqi: 210 },
+      timeMode: 'slot',
+      windowLabel: '12:00 PM – 2:00 PM',
+      winnerId: 'pin-a',
+      verdictHeadline: 'Connaught Place is cleaner.',
+    },
+  });
+  assert.ok(cmpHiRes.answer.includes('Connaught Place'));
+  assert.ok(cmpHiRes.answer.includes('भरोसेमंद'));
+
   assert.equal(
     extractMentionedLocation('What is the forecast of Delhi?', [], 'Bergama'),
     'Delhi'

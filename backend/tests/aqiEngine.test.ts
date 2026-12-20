@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import {
   WINTER_DIURNAL_CURVE,
   computeRegionalDrift,
+  evaluateCustomTimeSlot,
   evaluateLocation,
   findBestLocationAndWindow,
   pm25ToIndiaAQI,
   rankLocations,
+  rankLocationsForTimeSlot,
   recommendClearWindows,
   type StationReading,
   type TargetLocation,
@@ -281,4 +283,77 @@ test('T6 & Model 2 Proof: Window ranking at 12:00 IST matches (240 vs 321 vs 403
   assert.equal(slot18.playable, false);
   assert.equal(slots[0].startHour, 14);
   assert.equal(slots[slots.length - 1].startHour, 18); // Dark evening slot ranked last
+});
+
+test('Custom Time Slot comparison supports 12:00 PM–2:00 PM and 12:00 PM–4:00 PM with historical records and hard reliability gate', () => {
+  const nowMs = Date.UTC(2026, 11, 20, 4, 30, 0); // 10:00 IST
+  const pinA: TargetLocation = {
+    id: 'pin-a',
+    name: 'Location A',
+    location: { lat: 28.6139, lng: 77.209 },
+  };
+  const pinB: TargetLocation = {
+    id: 'pin-b',
+    name: 'Location B',
+    location: offsetPoint(28.6139, 77.209, 25, 225),
+  };
+
+  const stations: StationReading[] = [
+    {
+      id: 'st-a',
+      name: 'Central Monitor',
+      location: offsetPoint(pinA.location.lat, pinA.location.lng, 0.25, 40),
+      aqi: 210,
+      timestampMs: nowMs - 8 * 60_000,
+    },
+    {
+      id: 'st-b',
+      name: 'Distant Old Monitor',
+      location: offsetPoint(pinB.location.lat, pinB.location.lng, 8.2, 200),
+      aqi: 130,
+      timestampMs: nowMs - 4 * 3_600_000,
+    },
+  ];
+
+  const evalA = evaluateLocation(pinA, stations, nowMs, { nowHourOverride: 10 });
+  const histA = new Array<number>(24).fill(180);
+  histA[12] = 150;
+  histA[13] = 146;
+  histA[14] = 140;
+  histA[15] = 144;
+
+  // 12:00 PM - 2:00 PM (2 hours: 12, 13)
+  const slot12to14 = evaluateCustomTimeSlot(evalA, 12, 14, nowMs, undefined, histA, {
+    nowHourOverride: 10,
+  });
+  assert.equal(slot12to14.windowLabel, '12:00 PM – 2:00 PM');
+  assert.equal(slot12to14.durationHours, 2);
+  assert.equal(slot12to14.hourlyBreakdown.length, 2);
+  assert.equal(slot12to14.historicalAverageAqi, 148);
+  assert.ok(slot12to14.projectedAverageAqi < evalA.estimatedAqi); // afternoon boundary-layer dispersion improves over 10 AM
+
+  // 12:00 PM - 4:00 PM (4 hours: 12, 13, 14, 15)
+  const slot12to16 = evaluateCustomTimeSlot(evalA, 12, 16, nowMs, undefined, histA, {
+    nowHourOverride: 10,
+  });
+  assert.equal(slot12to16.windowLabel, '12:00 PM – 4:00 PM');
+  assert.equal(slot12to16.durationHours, 4);
+  assert.equal(slot12to16.hourlyBreakdown.length, 4);
+  assert.equal(slot12to16.historicalAverageAqi, 145);
+  assert.ok(slot12to16.slotSigmaAqi > slot12to14.slotSigmaAqi); // longer 4h span widens forecast horizon uncertainty slightly
+
+  // Ranking across [12:00 PM, 2:00 PM) keeps Verified Pin A above Unverified stale Pin B
+  const ranked12to14 = rankLocationsForTimeSlot(
+    [pinB, pinA],
+    stations,
+    12,
+    14,
+    nowMs,
+    undefined,
+    { 'pin-a': histA, 'pin-b': histA },
+    { nowHourOverride: 10 }
+  );
+  assert.equal(ranked12to14[0].evaluation.target.id, 'pin-a');
+  assert.equal(ranked12to14[0].evaluation.tier, 'VERIFIED');
+  assert.equal(ranked12to14[1].evaluation.tier, 'UNVERIFIED');
 });

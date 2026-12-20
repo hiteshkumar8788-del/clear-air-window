@@ -79,6 +79,34 @@ export interface ClearWindowSlot {
   reason: string;
 }
 
+export interface HourlySlotBreakdown {
+  hour: number;
+  label: string;
+  projectedAqi: number;
+  historicalAqi?: number;
+  rangeLow: number;
+  rangeHigh: number;
+}
+
+export interface CustomTimeSlotEvaluation {
+  evaluation: LocationEvaluation;
+  startHour: number;
+  endHour: number;
+  durationHours: number;
+  windowLabel: string;
+  projectedAverageAqi: number;
+  projectedPeakAqi: number;
+  historicalAverageAqi?: number;
+  rangeLow: number;
+  rangeHigh: number;
+  slotSigmaAqi: number;
+  slotRiskScore: number;
+  slotConfidencePct: number;
+  hourlyBreakdown: HourlySlotBreakdown[];
+  dataBasis: 'FORECAST_AND_STATIONS' | 'HISTORICAL_DIURNAL_AND_STATIONS' | 'UNAVAILABLE';
+  summary: string;
+}
+
 export interface JointLocationWindowRecommendation {
   evaluation: LocationEvaluation;
   bestSlot: ClearWindowSlot;
@@ -446,6 +474,58 @@ export function rankLocations(
   return out;
 }
 
+/** Shared hourly projection helper using forecast ratio first, then historical/diurnal curves. */
+function projectHourAqi(
+  estimatedNowAqi: number,
+  targetHour: number,
+  nowHour: number,
+  hourlyForecastAqi?: number[],
+  historicalHourlyAqi?: number[]
+): { value: number; usedForecast: boolean } {
+  const h = ((targetHour % 24) + 24) % 24;
+  if (
+    hourlyForecastAqi &&
+    typeof hourlyForecastAqi[h] === 'number' &&
+    hourlyForecastAqi[h] > 0 &&
+    typeof hourlyForecastAqi[nowHour] === 'number' &&
+    hourlyForecastAqi[nowHour] > 0
+  ) {
+    const ratio = clamp(
+      hourlyForecastAqi[h] / hourlyForecastAqi[nowHour],
+      MODEL_CONFIG.MIN_DRIFT_RATIO,
+      MODEL_CONFIG.MAX_DRIFT_RATIO
+    );
+    return { value: estimatedNowAqi * ratio, usedForecast: true };
+  }
+
+  if (
+    historicalHourlyAqi &&
+    typeof historicalHourlyAqi[h] === 'number' &&
+    historicalHourlyAqi[h] > 0 &&
+    typeof historicalHourlyAqi[nowHour] === 'number' &&
+    historicalHourlyAqi[nowHour] > 0
+  ) {
+    const ratio = clamp(
+      historicalHourlyAqi[h] / historicalHourlyAqi[nowHour],
+      MODEL_CONFIG.MIN_DRIFT_RATIO,
+      MODEL_CONFIG.MAX_DRIFT_RATIO
+    );
+    return { value: estimatedNowAqi * ratio, usedForecast: false };
+  }
+
+  return {
+    value: estimatedNowAqi * (WINTER_DIURNAL_CURVE[h] / WINTER_DIURNAL_CURVE[nowHour]),
+    usedForecast: false,
+  };
+}
+
+function formatClockHourLabel(hour24: number): string {
+  const normalized = ((hour24 % 24) + 24) % 24;
+  const period = normalized >= 12 ? 'PM' : 'AM';
+  const hour12 = normalized % 12 === 0 ? 12 : normalized % 12;
+  return `${hour12}:00 ${period}`;
+}
+
 /**
  * Scores 2-hour Clear Air Windows across the day for any location,
  * accounting for forecast trajectory + growing horizon uncertainty + optional daylight constraint.
@@ -473,20 +553,9 @@ export function recommendClearWindows(
         startHour >= nowHour ? startHour - nowHour : startHour + 24 - nowHour;
       const playable = (startHour >= 6 && endHour <= 18) || allowEvening;
 
-      const projectHour = (h: number) => {
-        if (hourlyForecastAqi && hourlyForecastAqi[h] && hourlyForecastAqi[nowHour]) {
-          return (
-            evaluation.estimatedAqi *
-            (hourlyForecastAqi[h] / hourlyForecastAqi[nowHour])
-          );
-        }
-        return (
-          evaluation.estimatedAqi *
-          (WINTER_DIURNAL_CURVE[h] / WINTER_DIURNAL_CURVE[nowHour])
-        );
-      };
-
-      const peakProjected = Math.max(projectHour(startHour), projectHour(startHour + 1));
+      const h1 = projectHourAqi(evaluation.estimatedAqi, startHour, nowHour, hourlyForecastAqi);
+      const h2 = projectHourAqi(evaluation.estimatedAqi, startHour + 1, nowHour, hourlyForecastAqi);
+      const peakProjected = Math.max(h1.value, h2.value);
       const slotSigma = Math.sqrt(baseSigma * baseSigma + Math.pow(15 * Math.sqrt(hoursAhead), 2));
       const slotRisk = peakProjected + zScore * slotSigma;
       const slotConfidence = Math.max(
@@ -516,6 +585,195 @@ export function recommendClearWindows(
       if (a.playable !== b.playable) return a.playable ? -1 : 1;
       return a.projectedRiskScore - b.projectedRiskScore;
     });
+}
+
+/**
+ * Evaluates a user-selected custom window [startHour, endHour) such as 12:00 PM - 2:00 PM
+ * or 12:00 PM - 4:00 PM using live/historical station data and hourly records.
+ */
+export function evaluateCustomTimeSlot(
+  evaluation: LocationEvaluation,
+  startHourRaw: number,
+  endHourRaw: number,
+  nowMs: number = Date.now(),
+  hourlyForecastAqi?: number[],
+  historicalHourlyAqi?: number[],
+  options: { zScore?: number; nowHourOverride?: number } = {}
+): CustomTimeSlotEvaluation {
+  const startHour = Math.max(0, Math.min(23, Math.floor(startHourRaw)));
+  const endHour = Math.max(startHour + 1, Math.min(24, Math.floor(endHourRaw)));
+  const durationHours = endHour - startHour;
+  const windowLabel = `${formatClockHourLabel(startHour)} – ${formatClockHourLabel(endHour)}`;
+
+  if (!Number.isFinite(evaluation.estimatedAqi)) {
+    return {
+      evaluation,
+      startHour,
+      endHour,
+      durationHours,
+      windowLabel,
+      projectedAverageAqi: NaN,
+      projectedPeakAqi: NaN,
+      rangeLow: NaN,
+      rangeHigh: NaN,
+      slotSigmaAqi: NaN,
+      slotRiskScore: Infinity,
+      slotConfidencePct: 0,
+      hourlyBreakdown: [],
+      dataBasis: 'UNAVAILABLE',
+      summary: 'No nearby monitoring stations within 15 km for this time slot.',
+    };
+  }
+
+  const zScore = options.zScore ?? MODEL_CONFIG.Z_SCORE;
+  const nowHour = options.nowHourOverride ?? new Date(nowMs).getHours();
+  const baseSigma = Number.isFinite(evaluation.sigmaAqi)
+    ? evaluation.sigmaAqi
+    : evaluation.uncertaintyMargin / MODEL_CONFIG.Z_SCORE;
+
+  const leadHours = startHour >= nowHour ? startHour - nowHour : startHour + 24 - nowHour;
+  const effectiveHorizon = leadHours + Math.max(0, durationHours - 2) * 0.5;
+  const slotSigma = Math.sqrt(baseSigma * baseSigma + Math.pow(15 * Math.sqrt(effectiveHorizon), 2));
+  const slotConfidencePct = Math.max(
+    10,
+    Math.round(evaluation.confidencePct * Math.exp(-effectiveHorizon / 12))
+  );
+
+  let usedAnyForecast = false;
+  const hourlyBreakdown: HourlySlotBreakdown[] = [];
+  const projectedValues: number[] = [];
+  const historicalValues: number[] = [];
+
+  for (let i = 0; i < durationHours; i++) {
+    const h = (startHour + i) % 24;
+    const hHorizon = leadHours + i;
+    const hSigma = Math.sqrt(baseSigma * baseSigma + Math.pow(15 * Math.sqrt(hHorizon), 2));
+    const proj = projectHourAqi(
+      evaluation.estimatedAqi,
+      h,
+      nowHour,
+      hourlyForecastAqi,
+      historicalHourlyAqi
+    );
+    if (proj.usedForecast) usedAnyForecast = true;
+
+    const projRounded = Math.round(proj.value);
+    const histVal =
+      historicalHourlyAqi && typeof historicalHourlyAqi[h] === 'number' && historicalHourlyAqi[h] > 0
+        ? Math.round(historicalHourlyAqi[h])
+        : undefined;
+    if (typeof histVal === 'number') {
+      historicalValues.push(histVal);
+    }
+
+    projectedValues.push(proj.value);
+    hourlyBreakdown.push({
+      hour: h,
+      label: formatClockHourLabel(h),
+      projectedAqi: projRounded,
+      historicalAqi: histVal,
+      rangeLow: Math.max(0, Math.round(proj.value - zScore * hSigma)),
+      rangeHigh: Math.round(proj.value + zScore * hSigma),
+    });
+  }
+
+  const avgRaw = projectedValues.reduce((sum, v) => sum + v, 0) / projectedValues.length;
+  const peakRaw = Math.max(...projectedValues);
+  const minRaw = Math.min(...projectedValues);
+
+  const projectedAverageAqi = Math.round(avgRaw);
+  const projectedPeakAqi = Math.round(peakRaw);
+  const historicalAverageAqi =
+    historicalValues.length > 0
+      ? Math.round(historicalValues.reduce((sum, v) => sum + v, 0) / historicalValues.length)
+      : undefined;
+
+  const slotRiskScore = Math.round(peakRaw + zScore * slotSigma);
+  const rangeLow = Math.max(0, Math.round(minRaw - zScore * slotSigma));
+  const rangeHigh = slotRiskScore;
+
+  const dataBasis: CustomTimeSlotEvaluation['dataBasis'] = usedAnyForecast
+    ? 'FORECAST_AND_STATIONS'
+    : 'HISTORICAL_DIURNAL_AND_STATIONS';
+
+  const histSuffix =
+    typeof historicalAverageAqi === 'number'
+      ? ` Yesterday averaged ~${historicalAverageAqi} AQI during ${windowLabel}.`
+      : '';
+  const summary =
+    evaluation.tier === 'VERIFIED'
+      ? `Expected ~${projectedAverageAqi} AQI (peak ${projectedPeakAqi}) for ${windowLabel}, backed by live local station data.${histSuffix}`
+      : `Wide range (${rangeLow}–${rangeHigh} AQI) for ${windowLabel} due to ${
+          evaluation.nearestAgeHours > MODEL_CONFIG.STALE_GATE_HOURS ? 'older' : 'distant'
+        } station data.${histSuffix}`;
+
+  return {
+    evaluation,
+    startHour,
+    endHour,
+    durationHours,
+    windowLabel,
+    projectedAverageAqi,
+    projectedPeakAqi,
+    historicalAverageAqi,
+    rangeLow,
+    rangeHigh,
+    slotSigmaAqi: Number(slotSigma.toFixed(1)),
+    slotRiskScore,
+    slotConfidencePct,
+    hourlyBreakdown,
+    dataBasis,
+    summary,
+  };
+}
+
+/**
+ * Ranks locations specifically for a user-chosen time slot [startHour, endHour)
+ * while enforcing the Hard Reliability Gate.
+ */
+export function rankLocationsForTimeSlot(
+  targets: TargetLocation[],
+  allStations: StationReading[],
+  startHour: number,
+  endHour: number,
+  nowMs: number = Date.now(),
+  hourlyForecastByTargetId?: Record<string, number[]> | number[],
+  historicalByTargetId?: Record<string, number[]> | number[],
+  options: EvaluationOptions = {}
+): CustomTimeSlotEvaluation[] {
+  const zScore = options.zScore ?? MODEL_CONFIG.Z_SCORE;
+  const enforceHardGate = options.enforceHardGate ?? true;
+  const evals = rankLocations(targets, allStations, nowMs, {
+    ...options,
+    zScore,
+    enforceHardGate,
+  });
+
+  const hasEligibleVerified =
+    enforceHardGate && evals.some((ev) => ev.tier === 'VERIFIED' && ev.riskScore <= 300);
+
+  const slotResults = evals.map((ev) => {
+    const forecastArr = Array.isArray(hourlyForecastByTargetId)
+      ? hourlyForecastByTargetId
+      : hourlyForecastByTargetId?.[ev.target.id];
+    const histArr = Array.isArray(historicalByTargetId)
+      ? historicalByTargetId
+      : historicalByTargetId?.[ev.target.id];
+
+    return evaluateCustomTimeSlot(ev, startHour, endHour, nowMs, forecastArr, histArr, {
+      zScore,
+      nowHourOverride: options.nowHourOverride,
+    });
+  });
+
+  return slotResults.sort((a, b) => {
+    if (hasEligibleVerified) {
+      const aGated = a.evaluation.tier === 'UNVERIFIED';
+      const bGated = b.evaluation.tier === 'UNVERIFIED';
+      if (aGated !== bGated) return aGated ? 1 : -1;
+    }
+    return a.slotRiskScore - b.slotRiskScore;
+  });
 }
 
 /**
