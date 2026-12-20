@@ -5,7 +5,9 @@ import {
   useEffect,
   useMemo,
   useState,
+  type Dispatch,
   type ReactNode,
+  type SetStateAction,
 } from 'react';
 import { useAirQualityData } from '../hooks/useAirQualityData';
 import { useSavedLocations } from '../hooks/useSavedLocations';
@@ -39,6 +41,25 @@ export const DEFAULT_LOCATION: LocationPoint = {
   lon: 88.3639,
 };
 
+export interface AssistantChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  language?: 'en' | 'hi';
+  viaVoice?: boolean;
+  resolvedLocation?: LocationPoint;
+}
+
+function buildWelcomeAssistantMessage(locName: string, firstName?: string): AssistantChatMessage {
+  const greetingName = firstName ? ` ${firstName}` : '';
+  return {
+    id: `welcome-${locName}`,
+    role: 'assistant',
+    language: 'en',
+    text: `Hi${greetingName}! 🌸 I'm your gentle Clear Air companion for ${locName} 🌿. Ask me in English or हिंदी about kids' playtime 🧸, elderly walks 👵🏽, parties 🎉, or comparing two locations 📍!`,
+  };
+}
+
 interface AppContextValue {
   theme: AppTheme;
   setTheme: (t: AppTheme) => void;
@@ -69,6 +90,8 @@ interface AppContextValue {
   refresh: () => Promise<void>;
   twoPinComparison: TwoPinComparisonSnapshot | null;
   setTwoPinComparison: (snapshot: TwoPinComparisonSnapshot | null) => void;
+  assistantMessages: AssistantChatMessage[];
+  setAssistantMessages: Dispatch<SetStateAction<AssistantChatMessage[]>>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -174,6 +197,19 @@ function normalizeLocName(loc: LocationPoint): LocationPoint {
     setSelectedLocationState(normalizeLocName(loc));
   }, []);
   const [duration, setDuration] = useState<1 | 2 | 3>(2);
+
+  const [assistantMessages, setAssistantMessages] = useState<AssistantChatMessage[]>(() => [
+    buildWelcomeAssistantMessage(selectedLocation.name, userProfile?.first_name),
+  ]);
+
+  useEffect(() => {
+    setAssistantMessages((prev) => {
+      if (prev.length === 1 && prev[0]?.id.startsWith('welcome')) {
+        return [buildWelcomeAssistantMessage(selectedLocation.name, userProfile?.first_name)];
+      }
+      return prev;
+    });
+  }, [selectedLocation.name, userProfile?.first_name]);
 
   const { airQuality, forecast, recommendations, meta, loading, error, refresh } =
     useAirQualityData(selectedLocation, duration);
@@ -303,6 +339,8 @@ function normalizeLocName(loc: LocationPoint): LocationPoint {
         refresh,
         twoPinComparison,
         setTwoPinComparison,
+        assistantMessages,
+        setAssistantMessages,
       }}
     >
       {children}

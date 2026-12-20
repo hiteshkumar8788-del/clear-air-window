@@ -1,9 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { MapPin, MessageCircle, Mic, MicOff, Send, Volume2, VolumeX, X } from 'lucide-react';
-import { useAppContext } from '../../contexts/AppContext';
+import { type AssistantChatMessage, useAppContext } from '../../contexts/AppContext';
 import { resolveComparisonForAssistantQuestion } from '../../lib/aqiService';
 import { askAssistant } from '../../services/apiClient';
-import type { LocationPoint } from '../../types/api';
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -47,15 +46,6 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-interface ChatMessage {
-  id: string;
-  role: 'user' | 'assistant';
-  text: string;
-  language?: 'en' | 'hi';
-  viaVoice?: boolean;
-  resolvedLocation?: LocationPoint;
-}
-
 const QUICK_QUESTIONS_EN = [
   'Can my kids play outside today?',
   'Compare New Delhi and Bengaluru from 12 PM to 2 PM',
@@ -82,19 +72,13 @@ export function AiChatWidget({ variant = 'page', onClose }: AiChatWidgetProps) {
     duration,
     userProfile,
     twoPinComparison,
+    assistantMessages: messages,
+    setAssistantMessages: setMessages,
   } = useAppContext();
   const inputId = useId();
   const [chatLang, setChatLang] = useState<ChatLanguagePref>('auto');
   const [lastDetectedLang, setLastDetectedLang] = useState<'en' | 'hi'>('en');
   const greetingName = userProfile?.first_name ? ` ${userProfile.first_name}` : '';
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'welcome',
-      role: 'assistant',
-      language: 'en',
-      text: `Hi${greetingName}! 🌸 I'm your gentle Clear Air companion for ${location.name} 🌿. Ask me in English or हिंदी about kids' playtime 🧸, elderly walks 👵🏽, parties 🎉, or comparing two locations 📍!`,
-    },
-  ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [isListening, setIsListening] = useState(false);
@@ -102,28 +86,43 @@ export function AiChatWidget({ variant = 'page', onClose }: AiChatWidgetProps) {
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+  const stickToBottomRef = useRef(true);
+  const hasMountedRef = useRef(false);
   const speechSupported = Boolean(getSpeechRecognitionCtor());
   const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
 
   useEffect(() => {
-    setMessages([
-      {
-        id: `welcome-${location.name}`,
-        role: 'assistant',
-        language: chatLang === 'hi' ? 'hi' : 'en',
-        text:
-          chatLang === 'hi'
-            ? `नमस्ते${greetingName ? ` ${greetingName} जी` : ''}! 🌸 ${location.name} की हवा और मौसम के बारे में हिंदी या अंग्रेजी में पूछें 🌿। आप दो जगहों की तुलना भी पूछ सकते हैं 📍✨।`
-            : `Hi${greetingName}! 🌸 I'm your gentle Clear Air companion for ${location.name} 🌿. Ask me in English or हिंदी about kids' playtime 🧸, elderly walks 👵🏽, parties 🎉, or comparing two locations 📍!`,
-      },
-    ]);
-    stopSpeaking();
+    setMessages((prev) => {
+      if (prev.length <= 1 && (!prev[0] || prev[0].id.startsWith('welcome'))) {
+        return [
+          {
+            id: `welcome-${location.name}`,
+            role: 'assistant',
+            language: chatLang === 'hi' ? 'hi' : 'en',
+            text:
+              chatLang === 'hi'
+                ? `नमस्ते${greetingName ? ` ${greetingName} जी` : ''}! 🌸 ${location.name} की हवा और मौसम के बारे में हिंदी या अंग्रेजी में पूछें 🌿। आप दो जगहों की तुलना भी पूछ सकते हैं 📍✨।`
+                : `Hi${greetingName}! 🌸 I'm your gentle Clear Air companion for ${location.name} 🌿. Ask me in English or हिंदी about kids' playtime 🧸, elderly walks 👵🏽, parties 🎉, or comparing two locations 📍!`,
+          },
+        ];
+      }
+      return prev;
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.name, location.lat, location.lon, userProfile?.first_name]);
+  }, [chatLang]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      container.scrollTop = container.scrollHeight;
+      return;
+    }
+    if (stickToBottomRef.current) {
+      container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+    }
   }, [messages, loading]);
 
   useEffect(() => {
@@ -180,8 +179,9 @@ export function AiChatWidget({ variant = 'page', onClose }: AiChatWidgetProps) {
 
     stopSpeaking();
     setVoiceNote(null);
+    stickToBottomRef.current = true;
 
-    const userMsg: ChatMessage = {
+    const userMsg: AssistantChatMessage = {
       id: `user-${Date.now()}`,
       role: 'user',
       text: trimmed,
@@ -390,6 +390,11 @@ export function AiChatWidget({ variant = 'page', onClose }: AiChatWidgetProps) {
       </div>
 
       <div
+        ref={messagesContainerRef}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64;
+        }}
         className={
           isPopup
             ? 'h-[300px] space-y-2.5 overflow-y-auto overscroll-contain p-3.5'
@@ -452,7 +457,6 @@ export function AiChatWidget({ variant = 'page', onClose }: AiChatWidgetProps) {
             </div>
           </div>
         )}
-        <div ref={messagesEndRef} />
       </div>
 
       <div className={`border-t border-[var(--border-subtle)] ${isPopup ? 'p-3' : 'px-3.5 py-3 sm:px-5'}`}>
@@ -551,7 +555,7 @@ export function FloatingAskMeWidget() {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         setOpen(false);
-        triggerRef.current?.focus();
+        triggerRef.current?.focus({ preventScroll: true });
       }
     }
     window.addEventListener('keydown', onKeyDown);
@@ -566,7 +570,7 @@ export function FloatingAskMeWidget() {
             variant="popup"
             onClose={() => {
               setOpen(false);
-              triggerRef.current?.focus();
+              triggerRef.current?.focus({ preventScroll: true });
             }}
           />
         </div>
