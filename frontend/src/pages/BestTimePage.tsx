@@ -25,9 +25,9 @@ export function BestTimePage() {
         evaluations={visibleAlertEvaluations}
         onDismiss={dismissAlertEvaluation}
       />
-      {loading && <LoadingSkeleton />}
+      {loading && !recommendations && <LoadingSkeleton />}
       {!loading && error && <ErrorBanner message={error} onRetry={() => void refresh()} />}
-      {!loading && !error && (
+      {(recommendations || (!loading && !error)) && (
         <BestWindowSection
           data={recommendations}
           hourly={forecast?.hourly ?? []}

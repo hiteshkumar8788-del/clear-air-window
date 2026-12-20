@@ -10,9 +10,9 @@ export function ForecastPage() {
   return (
     <div className="space-y-8">
       <LocationHeader />
-      {loading && <LoadingSkeleton />}
+      {loading && !forecast && <LoadingSkeleton />}
       {!loading && error && <ErrorBanner message={error} onRetry={() => void refresh()} />}
-      {!loading && !error && (
+      {(forecast || (!loading && !error)) && (
         <>
           {airQuality && <WeatherStrip weather={airQuality.weather} />}
           <HourlyForecastSection data={forecast} defaultExpandedHourly />

@@ -107,10 +107,10 @@ export function HistoricalTrendsSection({
         </div>
       </div>
 
-      {loading && <LoadingSkeleton />}
-      {!loading && error && <ErrorBanner message={error} onRetry={() => void load(days)} />}
+      {loading && !history && <LoadingSkeleton />}
+      {!loading && error && !history && <ErrorBanner message={error} onRetry={() => void load(days)} />}
 
-      {!loading && !error && history && (
+      {history && (
         <div className="rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-[var(--card-shadow)] sm:p-6">
           <div className="mb-4 flex flex-col gap-3 border-b border-[var(--border-subtle)] pb-4 text-xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
             <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:gap-6">

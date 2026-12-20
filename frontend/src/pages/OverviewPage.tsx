@@ -40,7 +40,7 @@ export function OverviewPage() {
         onDismiss={dismissAlertEvaluation}
       />
 
-      {loading && <LoadingSkeleton />}
+      {loading && !airQuality && <LoadingSkeleton />}
 
       {!loading && error && <ErrorBanner message={error} onRetry={() => void refresh()} />}
 
@@ -51,7 +51,7 @@ export function OverviewPage() {
         />
       )}
 
-      {!loading && !error && airQuality && (
+      {airQuality && (
         <>
           <AQIHero data={airQuality} meta={meta} />
 
@@ -76,7 +76,6 @@ export function OverviewPage() {
             savedLocations={savedLocations}
             cpcbStations={airQuality.cpcb_stations}
             theme={theme}
-            onSelectLocation={setSelectedLocation}
           />
 
           <LocationUncertaintyComparison />

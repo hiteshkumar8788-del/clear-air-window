@@ -65,9 +65,9 @@ export function CityDashboardPage() {
   return (
     <div className="space-y-10">
       <LocationHeader />
-      {(loading || resolvingCity) && <LoadingSkeleton />}
+      {(loading || resolvingCity) && !airQuality && <LoadingSkeleton />}
       {!loading && error && <ErrorBanner message={error} onRetry={() => void refresh()} />}
-      {!loading && !error && airQuality && (
+      {airQuality && (
         <>
           <AQIHero data={airQuality} meta={meta} />
           <WeatherStrip weather={airQuality.weather} />
@@ -85,7 +85,6 @@ export function CityDashboardPage() {
             savedLocations={savedLocations}
             cpcbStations={airQuality.cpcb_stations}
             theme={theme}
-            onSelectLocation={setSelectedLocation}
           />
         </>
       )}

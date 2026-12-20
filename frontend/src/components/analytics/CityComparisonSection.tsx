@@ -70,10 +70,12 @@ export function CityComparisonSection({
         </div>
       </div>
 
-      {loading && <LoadingSkeleton />}
-      {!loading && error && <ErrorBanner message={error} onRetry={() => void loadComparison()} />}
+      {loading && comparisons.length === 0 && <LoadingSkeleton />}
+      {!loading && error && comparisons.length === 0 && (
+        <ErrorBanner message={error} onRetry={() => void loadComparison()} />
+      )}
 
-      {!loading && !error && comparisons.length > 0 && (
+      {comparisons.length > 0 && (
         <>
           {/* Mobile Phone Card Layout (no cramped horizontal scrolling) */}
           <div className="grid gap-3 md:hidden">

@@ -17,19 +17,20 @@ export function ExplorePage() {
     refresh,
   } = useAppContext();
 
+  const initialLoading = loading && !airQuality;
+
   return (
     <div className="space-y-10">
       <LocationHeader />
-      {loading && <LoadingSkeleton />}
-      {!loading && error && <ErrorBanner message={error} onRetry={() => void refresh()} />}
-      {!loading && !error && (
+      {initialLoading && <LoadingSkeleton />}
+      {!initialLoading && error && <ErrorBanner message={error} onRetry={() => void refresh()} />}
+      {!initialLoading && (!error || airQuality) && (
         <>
           <ExploreMapSection
             currentLocation={selectedLocation}
             savedLocations={savedLocations}
             cpcbStations={airQuality?.cpcb_stations ?? []}
             theme={theme}
-            onSelectLocation={setSelectedLocation}
           />
           <LocationUncertaintyComparison />
           <CityComparisonSection
