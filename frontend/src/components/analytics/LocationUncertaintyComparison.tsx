@@ -823,8 +823,30 @@ const PinComparisonCard: React.FC<PinComparisonCardProps> = ({
             <span>{trustText}</span>
           </span>
           {hasReading && (
-            <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
-              {activeConfidence}% reliability
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold tabular-nums shadow-sm"
+              style={
+                activeConfidence >= 55
+                  ? {
+                      backgroundColor: isDark ? '#064E3B' : '#DCFCE7',
+                      color: isDark ? '#6EE7B7' : '#14532D',
+                      borderColor: isDark ? '#10B981' : '#22C55E',
+                    }
+                  : activeConfidence >= 25
+                  ? {
+                      backgroundColor: isDark ? '#451A03' : '#FEF3C7',
+                      color: isDark ? '#FCD34D' : '#92400E',
+                      borderColor: isDark ? '#D97706' : '#F59E0B',
+                    }
+                  : {
+                      backgroundColor: isDark ? '#431407' : '#FFEDD5',
+                      color: isDark ? '#FDBA74' : '#9A3412',
+                      borderColor: isDark ? '#EA580C' : '#F97316',
+                    }
+              }
+            >
+              <span className="text-sm font-extrabold leading-none">{activeConfidence}%</span>
+              <span>reliability</span>
             </span>
           )}
         </div>
